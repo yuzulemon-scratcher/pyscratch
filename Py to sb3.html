@@ -1,0 +1,3062 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Py to sb3</title>
+<meta name="claude:search" content="Write Python-style code in separate tabs for declarations, a stage and each sprite, run it in a built-in stage preview, and download the result as a Scratch 3 sb3 project. Shared and sprite-only variables and lists, custom blocks and pen drawing are supported. Also called a Python to Scratch converter or transpiler.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* Layout: toolbar on top, code editor left, status + samples + reference right; stacks on phones. */
+:root {
+  --bg: #f2f5f7;
+  --panel: #ffffff;
+  --fg: #16212b;
+  --muted: #566676;
+  --line: #d6dee5;
+  --accent: #0c7c6c;
+  --accent-fg: #ffffff;
+  --accent-soft: #dff3ef;
+  --err: #b8321f;
+  --err-soft: #fbe6e2;
+  --ok: #17703f;
+  --editor-bg: #fbfcfd;
+  --editor-fg: #16212b;
+  --gutter-bg: #eef2f5;
+  --gutter-fg: #8796a5;
+  --font-ui: "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d141a;
+    --panel: #151e26;
+    --fg: #e5ecf2;
+    --muted: #92a3b3;
+    --line: #26333f;
+    --accent: #3fc3ad;
+    --accent-fg: #04201b;
+    --accent-soft: #12332e;
+    --err: #ff8f7b;
+    --err-soft: #3a1d18;
+    --ok: #62d394;
+    --editor-bg: #0f171e;
+    --editor-fg: #e5ecf2;
+    --gutter-bg: #121b23;
+    --gutter-fg: #5f7283;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d141a;
+  --panel: #151e26;
+  --fg: #e5ecf2;
+  --muted: #92a3b3;
+  --line: #26333f;
+  --accent: #3fc3ad;
+  --accent-fg: #04201b;
+  --accent-soft: #12332e;
+  --err: #ff8f7b;
+  --err-soft: #3a1d18;
+  --ok: #62d394;
+  --editor-bg: #0f171e;
+  --editor-fg: #e5ecf2;
+  --gutter-bg: #121b23;
+  --gutter-fg: #5f7283;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.6;
+  padding-block: 16px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; justify-content: space-between; }
+h1 { font-size: 1.25rem; line-height: 1.3; margin: 0; font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; }
+h1 small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+label.field { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+input[type="text"], select {
+  font: inherit; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0;
+}
+input[type="text"] { width: 12rem; }
+button {
+  font: inherit; font-weight: 700; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg);
+  border: 0; border-radius: 6px; padding: 9px 18px;
+}
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); font-weight: 500; padding: 7px 12px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.editor {
+  display: flex; background: var(--editor-bg); border: 1px solid var(--line); border-radius: 8px;
+  overflow: hidden; height: min(70vh, 640px); min-height: 320px;
+}
+.gutter {
+  flex: none; background: var(--gutter-bg); color: var(--gutter-fg); font-family: var(--font-code); font-size: 13px; line-height: 20px;
+  padding: 12px 8px 12px 10px; margin: 0; text-align: right; overflow: hidden; user-select: none; min-width: 3.2em; white-space: pre;
+}
+.gutter { position: relative; }
+.errbar { position: absolute; left: 0; right: 0; height: 20px; background: var(--err-soft); border-left: 3px solid var(--err); pointer-events: none; mix-blend-mode: normal; opacity: 0.9; }
+textarea#code {
+  flex: 1; min-width: 0; border: 0; resize: none; background: transparent; color: var(--editor-fg);
+  font-family: var(--font-code); font-size: 13px; line-height: 20px; padding: 12px 14px;
+  white-space: pre; overflow: auto; tab-size: 4;
+}
+textarea#code:focus-visible { outline: none; }
+.editor:focus-within { border-color: var(--accent); }
+
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.card h2 { font-size: 0.95rem; margin: 0 0 8px; }
+.status { font-size: 0.92rem; }
+.status.err { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+.status.ok .head { color: var(--ok); font-weight: 700; }
+.status .head { font-weight: 700; }
+.status .msg { margin-top: 4px; word-break: break-word; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.counts li { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 0.78rem; color: var(--muted); }
+.counts b { display: block; font-size: 1.15rem; color: var(--fg); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.note { font-size: 0.82rem; color: var(--muted); margin: 10px 0 0; }
+.note code, .ref code { font-family: var(--font-code); font-size: 0.88em; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.ref details { border-top: 1px solid var(--line); padding: 6px 0; }
+.ref details:first-of-type { border-top: 0; }
+.ref summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; padding: 4px 0; }
+.ref dl { margin: 4px 0 6px; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 3px 12px; font-size: 0.82rem; }
+.ref dt { font-family: var(--font-code); font-size: 0.78rem; overflow-wrap: anywhere; }
+.ref dd { margin: 0; color: var(--muted); }
+@media (max-width: 480px) { .ref dl { grid-template-columns: minmax(0, 1fr); } .ref dd { margin-bottom: 4px; } input[type="text"] { width: 9rem; } }
+@media (prefers-reduced-motion: no-preference) { button { transition: opacity .15s; } }
+
+.left { display: flex; flex-direction: column; min-width: 0; gap: 0; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 0; border-bottom: 1px solid var(--line); }
+.tab { flex: none; font: inherit; font-weight: 500; font-size: 0.88rem; background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; padding: 7px 14px; margin-bottom: -1px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tab:hover { color: var(--fg); }
+.tab[aria-selected="true"] { background: var(--editor-bg); color: var(--fg); border-color: var(--line); font-weight: 700; box-shadow: inset 0 2px 0 var(--accent); }
+.tab.has-err::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--err); }
+.tab.add { color: var(--accent); font-weight: 700; }
+.tab .k { font-size: 0.7rem; color: var(--muted); font-weight: 400; }
+.tabinfo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-top: 0; font-size: 0.82rem; color: var(--muted); min-height: 44px; }
+.tabinfo code { font-family: var(--font-code); font-size: 0.9em; color: var(--fg); }
+.tabinfo input[type="text"] { width: 10rem; padding: 4px 8px; }
+.tabinfo .sp { flex: 1; }
+.left .editor { border-top: 0; border-radius: 0 0 8px 8px; }
+.stagecard { padding: 12px; }
+.stagewrap { position: relative; }
+canvas#stage { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 6px; background: #fff; touch-action: none; }
+canvas#stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.ctrl .state { font-size: 0.8rem; color: var(--muted); margin-left: auto; }
+.ctrl label.field { font-size: 0.82rem; }
+.askrow { display: flex; gap: 8px; margin-top: 10px; }
+.askrow label { font-size: 0.85rem; flex: 1 1 100%; }
+.askrow input { flex: 1; width: auto; }
+.watch { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 6px; }
+.watch li { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 0.78rem; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.watch b { color: var(--fg); font-family: var(--font-code); font-weight: 500; }
+.jump { background: transparent; color: inherit; border: 1px solid currentColor; padding: 3px 10px; font-size: 0.8rem; margin-top: 6px; font-weight: 500; }
+.card h2.sub { margin-top: 16px; }
+input[type="file"] { font: inherit; font-size: 0.82rem; max-width: 100%; color: var(--muted); }
+.importnote ul { margin: 4px 0 0; padding-left: 1.2em; }
+</style>
+
+<div class="wrap">
+  <header class="bar">
+    <h1>Py to sb3<small>Python風のコードを書いて、Scratch 3 のプロジェクト(.sb3)に変換します</small></h1>
+    <div class="actions">
+      <label class="field" for="pname">作品名 <input id="pname" type="text" value="my-project" autocomplete="off" spellcheck="false"></label>
+      <label class="field" for="costume">コスチューム
+        <select id="costume"><option value="circle">丸いアイコン</option><option value="empty">空(ペン用)</option></select>
+      </label>
+      <button id="dl" type="button" disabled>変換してダウンロード</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="left">
+      <div class="tabs" id="tabs" role="tablist" aria-label="ファイル"></div>
+      <div class="tabinfo" id="tabinfo"></div>
+      <div class="editor">
+        <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
+        <textarea id="code" aria-label="コード" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      </div>
+    </div>
+
+    <div class="side">
+      <section class="card stagecard">
+        <h2>ステージ</h2>
+        <div class="stagewrap"><canvas id="stage" width="960" height="720" tabindex="0" aria-label="ステージのプレビュー"></canvas></div>
+        <div class="ctrl">
+          <button id="run" type="button" disabled>▶ 実行</button>
+          <button id="stop" class="ghost" type="button" disabled>■ 停止</button>
+          <label class="field" for="turbo"><input type="checkbox" id="turbo"> 高速</label>
+          <span class="state" id="runState"></span>
+        </div>
+        <form class="askrow" id="askrow" hidden>
+          <label for="askin" id="askq"></label>
+          <input id="askin" type="text" autocomplete="off">
+          <button type="submit">答える</button>
+        </form>
+        <ul class="watch" id="watch" hidden></ul>
+        <p class="note">実行するとステージをクリックして操作できます(キー入力はステージを一度クリックしてから)。簡易プレビューなので、細かい動きはScratchと少し違うことがあります。</p>
+      </section>
+
+      <section class="card status" id="status" aria-live="polite">
+        <div class="head" id="stHead">変換中…</div>
+        <div class="msg" id="stMsg"></div>
+        <button class="jump" id="jump" type="button" hidden>その行へ移動</button>
+        <ul class="counts" id="counts" hidden></ul>
+        <p class="note" id="dlNote" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2>サンプルを読み込む</h2>
+        <div class="row">
+          <select id="sample" aria-label="サンプル"></select>
+          <button id="loadSample" class="ghost" type="button">読み込む</button>
+        </div>
+        <h2 class="sub">sb3 を読み込んでコードに戻す</h2>
+        <div class="row">
+          <input id="sb3in" type="file" aria-label="sb3ファイル">
+          <button id="undoImport" class="ghost" type="button" hidden>読み込み前に戻す</button>
+        </div>
+        <div class="note" id="importNote" hidden></div>
+        <p class="note">ダウンロードしたファイルは <code>名前.sb3.zip</code> になります。末尾の <code>.zip</code> を消して <code>.sb3</code> にしてから、Scratch の「ファイル → コンピューターから読み込む」で開いてください。</p>
+      </section>
+
+      <section class="card ref">
+        <h2>使える書き方</h2>
+        <div id="ref"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+'use strict';
+/* Python-like -> Scratch 3 (sb3) compiler. Pure functions, no DOM. */
+
+class PyErr extends Error {
+  constructor(msg, line) { super(msg); this.line = line || 0; }
+}
+
+/* ---------------- MD5 (for asset ids) ---------------- */
+function md5(bytes) {
+  const K = new Int32Array(64);
+  const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+  const n = bytes.length;
+  const padLen = ((n + 8) >> 6) + 1;
+  const w = new Int32Array(padLen * 16);
+  for (let i = 0; i < n; i++) w[i >> 2] |= bytes[i] << ((i & 3) * 8);
+  w[n >> 2] |= 0x80 << ((n & 3) * 8);
+  w[padLen * 16 - 2] = (n << 3) | 0;
+  w[padLen * 16 - 1] = Math.floor(n / 536870912) | 0;
+  let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+  for (let off = 0; off < w.length; off += 16) {
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      F = (F + A + K[i] + w[off + g]) | 0;
+      A = D; D = C; C = B;
+      const s = S[(i >> 4) * 4 + (i & 3)];
+      B = (B + ((F << s) | (F >>> (32 - s)))) | 0;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }
+  let hex = '';
+  for (const v of [a0, b0, c0, d0]) for (let i = 0; i < 4; i++) hex += ((v >>> (i * 8)) & 255).toString(16).padStart(2, '0');
+  return hex;
+}
+
+/* ---------------- Tokenizer ---------------- */
+function readQuoted(s, i, line) {
+  const q = s[i];
+  let j = i + 1, raw = '';
+  while (j < s.length && s[j] !== q) {
+    if (s[j] === '\\' && j + 1 < s.length) { raw += s[j] + s[j + 1]; j += 2; }
+    else { raw += s[j]; j++; }
+  }
+  if (j >= s.length) throw new PyErr('文字列が閉じられていません', line);
+  return { raw, end: j + 1 };
+}
+function unesc(raw) {
+  return raw.replace(/\\(.)/g, (m, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));
+}
+function tokenize(src, line) {
+  const toks = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === ' ' || c === '\t') { i++; continue; }
+    if (c === '#') break;
+    if ((c === 'f' || c === 'F') && (src[i + 1] === '"' || src[i + 1] === "'")) {
+      const r = readQuoted(src, i + 1, line);
+      toks.push({ k: 'fstr', v: r.raw });
+      i = r.end; continue;
+    }
+    if (c === '"' || c === "'") {
+      const r = readQuoted(src, i, line);
+      toks.push({ k: 'str', v: unesc(r.raw) });
+      i = r.end; continue;
+    }
+    const rest = src.slice(i);
+    let m;
+    if ((m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(rest))) {
+      toks.push({ k: 'num', v: String(Number(m[0])) });
+      i += m[0].length; continue;
+    }
+    if ((m = /^[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*/.exec(rest))) {
+      toks.push({ k: 'name', v: m[0] });
+      i += m[0].length; continue;
+    }
+    if ((m = /^(==|!=|<=|>=|\+=|-=|\*=|\/=)/.exec(rest))) {
+      toks.push({ k: 'op', v: m[0] });
+      i += 2; continue;
+    }
+    if ('+-*/%<>=()[],:.@'.includes(c)) { toks.push({ k: 'op', v: c }); i++; continue; }
+    throw new PyErr(`使えない文字です: ${c}`, line);
+  }
+  return toks;
+}
+
+/* ---------------- Expression parser ---------------- */
+class Parser {
+  constructor(toks, line) { this.t = toks; this.i = 0; this.line = line; }
+  err(m) { return new PyErr(m, this.line); }
+  peek() { return this.t[this.i]; }
+  next() { return this.t[this.i++]; }
+  isOp(v) { const t = this.t[this.i]; return !!t && t.k === 'op' && t.v === v; }
+  isName(v) { const t = this.t[this.i]; return !!t && t.k === 'name' && t.v === v; }
+  expectOp(v) { if (!this.isOp(v)) throw this.err(`「${v}」が必要です`); this.i++; }
+  expectName(v) { if (!this.isName(v)) throw this.err(`「${v}」が必要です`); this.i++; }
+  name() {
+    const t = this.t[this.i];
+    if (!t || t.k !== 'name') throw this.err('名前が必要です');
+    this.i++; return t.v;
+  }
+  end() {
+    if (this.i < this.t.length) throw this.err(`ここに書けない記号があります: ${this.t[this.i].v}`);
+  }
+  expr() { return this.or(); }
+  or() {
+    let l = this.and();
+    while (this.isName('or')) { this.i++; l = { t: 'bin', op: 'or', l, r: this.and(), line: this.line }; }
+    return l;
+  }
+  and() {
+    let l = this.not();
+    while (this.isName('and')) { this.i++; l = { t: 'bin', op: 'and', l, r: this.not(), line: this.line }; }
+    return l;
+  }
+  not() {
+    if (this.isName('not')) { this.i++; return { t: 'un', op: 'not', e: this.not(), line: this.line }; }
+    return this.cmp();
+  }
+  cmp() {
+    const l = this.add();
+    const t = this.peek();
+    if (t && t.k === 'op' && ['==', '!=', '<=', '>=', '<', '>'].includes(t.v)) {
+      this.i++;
+      return { t: 'bin', op: t.v, l, r: this.add(), line: this.line };
+    }
+    if (this.isName('in')) { this.i++; return { t: 'in', l, r: this.add(), line: this.line }; }
+    return l;
+  }
+  add() {
+    let l = this.mul();
+    for (;;) {
+      if (this.isOp('+') || this.isOp('-')) {
+        const op = this.next().v;
+        l = { t: 'bin', op, l, r: this.mul(), line: this.line };
+      } else return l;
+    }
+  }
+  mul() {
+    let l = this.unary();
+    for (;;) {
+      if (this.isOp('*') || this.isOp('/') || this.isOp('%')) {
+        const op = this.next().v;
+        l = { t: 'bin', op, l, r: this.unary(), line: this.line };
+      } else return l;
+    }
+  }
+  unary() {
+    if (this.isOp('-')) { this.i++; return { t: 'un', op: '-', e: this.unary(), line: this.line }; }
+    return this.postfix();
+  }
+  args() {
+    this.expectOp('(');
+    const a = [];
+    while (!this.isOp(')')) {
+      a.push(this.expr());
+      if (this.isOp(',')) this.i++; else break;
+    }
+    this.expectOp(')');
+    return a;
+  }
+  postfix() {
+    let n = this.atom();
+    for (;;) {
+      if (n.t === 'name' && this.isName('of')) {
+        this.i++;
+        const o = this.next();
+        if (!o || o.k !== 'str') throw this.err('of のあとには "スプライト名" を書いてください');
+        n = { t: 'of', name: n.v, obj: o.v, line: this.line };
+      } else if (this.isOp('(')) {
+        if (n.t !== 'name') throw this.err('関数名のうしろにだけ ( ) を書けます');
+        n = { t: 'call', name: n.v, args: this.args(), line: this.line };
+      } else if (this.isOp('[')) {
+        if (n.t !== 'name') throw this.err('リスト名のうしろにだけ [ ] を書けます');
+        this.i++;
+        const index = this.expr();
+        this.expectOp(']');
+        n = { t: 'idx', name: n.v, index, line: this.line };
+      } else if (this.isOp('.')) {
+        this.i++;
+        const m = this.name();
+        if (!this.isOp('(')) throw this.err('メソッドには ( ) が必要です');
+        n = { t: 'method', obj: n, name: m, args: this.args(), line: this.line };
+      } else return n;
+    }
+  }
+  atom() {
+    const t = this.next();
+    if (!t) throw this.err('式が途中で終わっています');
+    if (t.k === 'num') return { t: 'num', v: t.v, line: this.line };
+    if (t.k === 'str') return { t: 'str', v: t.v, line: this.line };
+    if (t.k === 'fstr') return parseFstr(t.v, this.line);
+    if (t.k === 'name') {
+      if (t.v === 'True') return { t: 'bool', v: true, line: this.line };
+      if (t.v === 'False') return { t: 'bool', v: false, line: this.line };
+      return { t: 'name', v: t.v, line: this.line };
+    }
+    if (t.k === 'op' && t.v === '(') {
+      const e = this.expr();
+      this.expectOp(')');
+      return e;
+    }
+    if (t.k === 'op' && t.v === '[') {
+      const items = [];
+      while (!this.isOp(']')) {
+        items.push(this.expr());
+        if (this.isOp(',')) this.i++; else break;
+      }
+      this.expectOp(']');
+      return { t: 'list', items, line: this.line };
+    }
+    throw this.err(`ここに書けない記号があります: ${t.v}`);
+  }
+}
+
+function parseFstr(raw, line) {
+  const parts = [];
+  let buf = '';
+  for (let i = 0; i < raw.length;) {
+    const c = raw[i];
+    if (c === '{' && raw[i + 1] === '{') { buf += '{'; i += 2; }
+    else if (c === '}' && raw[i + 1] === '}') { buf += '}'; i += 2; }
+    else if (c === '{') {
+      let d = 1, j = i + 1;
+      while (j < raw.length && d > 0) { if (raw[j] === '{') d++; else if (raw[j] === '}') d--; j++; }
+      if (d > 0) throw new PyErr('f文字列の { が閉じられていません', line);
+      if (buf) { parts.push({ t: 'str', v: unesc(buf), line }); buf = ''; }
+      const p = new Parser(tokenize(raw.slice(i + 1, j - 1), line), line);
+      const e = p.expr();
+      p.end();
+      parts.push(e);
+      i = j;
+    } else if (c === '\\' && i + 1 < raw.length) { buf += raw[i] + raw[i + 1]; i += 2; }
+    else { buf += c; i++; }
+  }
+  if (buf) parts.push({ t: 'str', v: unesc(buf), line });
+  return { t: 'fstr', parts, line };
+}
+
+/* ---------------- Statement parser ---------------- */
+function prep(src) {
+  const raw = src.replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let inDoc = false;
+  for (let i = 0; i < raw.length; i++) {
+    const l = raw[i];
+    if (inDoc) { if (l.includes('"""') || l.includes("'''")) inDoc = false; continue; }
+    const tr = l.trim();
+    if (tr === '' || tr[0] === '#') continue;
+    if (/^("""|''')/.test(tr)) {
+      const q = tr.slice(0, 3);
+      if (tr.indexOf(q, 3) < 0) inDoc = true;
+      continue;
+    }
+    let ind = 0;
+    for (const ch of l) { if (ch === ' ') ind++; else if (ch === '\t') ind += 4; else break; }
+    out.push({ ind, text: tr, no: i + 1 });
+  }
+  return out;
+}
+
+function parseProgram(src) {
+  const lines = prep(src);
+  let pos = 0;
+  let decs = [];
+  const kwOf = (text) => { const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text); return m ? m[0] : ''; };
+  const lineParser = (ln) => new Parser(tokenize(ln.text, ln.no), ln.no);
+
+  function block(ind) {
+    const out = [];
+    while (pos < lines.length && lines[pos].ind >= ind) {
+      if (lines[pos].ind > ind) throw new PyErr('インデント(字下げ)が揃っていません', lines[pos].no);
+      const s = stmt(ind);
+      if (s) out.push(s);
+    }
+    return out;
+  }
+  function body(ind, hdr) {
+    if (pos >= lines.length || lines[pos].ind <= ind) {
+      throw new PyErr('「:」のあとに、字下げした中身が必要です', hdr.no);
+    }
+    return block(lines[pos].ind);
+  }
+
+  function stmt(ind) {
+    const ln = lines[pos++];
+    const kw = kwOf(ln.text);
+    const line = ln.no;
+    const p = lineParser(ln);
+
+    if (ln.text[0] === '@') {
+      p.next();
+      const name = p.name();
+      const args = p.isOp('(') ? p.args() : [];
+      p.end();
+      decs.push({ name, args, line });
+      return null;
+    }
+    if (kw !== 'def' && decs.length) throw new PyErr('デコレータ(@...)の次の行は def にしてください', line);
+
+    switch (kw) {
+      case 'if': {
+        p.next();
+        const cond = p.expr(); p.expectOp(':'); p.end();
+        const node = { t: 'if', cond, body: body(ind, ln), else: [], line };
+        let cur = node;
+        while (pos < lines.length && lines[pos].ind === ind) {
+          const k = kwOf(lines[pos].text);
+          if (k === 'elif') {
+            const l2 = lines[pos++];
+            const p2 = lineParser(l2);
+            p2.next();
+            const c2 = p2.expr(); p2.expectOp(':'); p2.end();
+            const n2 = { t: 'if', cond: c2, body: body(ind, l2), else: [], line: l2.no };
+            cur.else = [n2]; cur = n2;
+          } else if (k === 'else') {
+            const l2 = lines[pos++];
+            const p2 = lineParser(l2);
+            p2.next(); p2.expectOp(':'); p2.end();
+            cur.else = body(ind, l2);
+            break;
+          } else break;
+        }
+        return node;
+      }
+      case 'elif':
+      case 'else':
+        throw new PyErr(`「${kw}」の前に if が必要です`, line);
+      case 'while': {
+        p.next();
+        const cond = p.expr(); p.expectOp(':'); p.end();
+        return { t: 'while', cond, body: body(ind, ln), line };
+      }
+      case 'for': {
+        p.next();
+        const v = p.name();
+        p.expectName('in');
+        const e = p.expr(); p.expectOp(':'); p.end();
+        if (e.t !== 'call' || e.name !== 'range' || e.args.length < 1 || e.args.length > 2) {
+          throw new PyErr('for は for i in range(回数) か range(開始, 終了) の形だけ使えます', line);
+        }
+        return { t: 'for', var: v, args: e.args, body: body(ind, ln), line };
+      }
+      case 'def': {
+        p.next();
+        const name = p.name();
+        p.expectOp('(');
+        const params = [], pbool = [];
+        while (!p.isOp(')')) {
+          params.push(p.name());
+          if (p.isOp(':')) {
+            p.next();
+            const ty = p.name();
+            if (ty !== 'bool') throw new PyErr('引数の型は「: bool」(<>の形の引数)だけ書けます', line);
+            pbool.push(true);
+          } else pbool.push(false);
+          if (p.isOp(',')) p.next(); else break;
+        }
+        p.expectOp(')'); p.expectOp(':'); p.end();
+        const d = decs; decs = [];
+        return { t: 'def', name, params, pbool, decs: d, body: body(ind, ln), line };
+      }
+      case 'class': {
+        p.next();
+        const name = p.name();
+        if (p.isOp('(')) { while (!p.isOp(')') && p.peek()) p.next(); p.expectOp(')'); }
+        p.expectOp(':'); p.end();
+        return { t: 'class', name, body: body(ind, ln), line };
+      }
+      case 'pass': return null;
+      case 'import': case 'from': case 'global': case 'nonlocal': return null;
+      case 'return': case 'break': case 'continue': case 'try': case 'with': case 'lambda': case 'del': case 'raise':
+        throw new PyErr(`「${kw}」はScratchに対応する命令がないので使えません`, line);
+      default: break;
+    }
+
+    const e = p.expr();
+    const t = p.peek();
+    if (t && t.k === 'op' && ['=', '+=', '-=', '*=', '/='].includes(t.v)) {
+      p.next();
+      const v = p.expr();
+      p.end();
+      if (e.t !== 'name' && e.t !== 'idx' && e.t !== 'of') throw new PyErr('代入できるのは変数かリストの要素だけです', line);
+      return { t: 'assign', op: t.v, target: e, value: v, line };
+    }
+    p.end();
+    if (e.t !== 'call' && e.t !== 'method') {
+      throw new PyErr('この式は単独では使えません(関数の呼び出しか代入にしてください)', line);
+    }
+    return { t: 'expr', e, line };
+  }
+
+  const ast = block(0);
+  if (decs.length) throw new PyErr('デコレータの後ろに def がありません', decs[0].line);
+  return ast;
+}
+
+/* ---------------- Code generation ---------------- */
+const KEYMAP = { up: 'up arrow', down: 'down arrow', left: 'left arrow', right: 'right arrow', space: 'space', enter: 'enter', any: 'any' };
+function keyName(s) {
+  const l = String(s).toLowerCase();
+  if (KEYMAP[l]) return KEYMAP[l];
+  return s.length === 1 ? l : s;
+}
+
+const NUMOPS = { '+': 'operator_add', '-': 'operator_subtract', '*': 'operator_multiply', '/': 'operator_divide', '%': 'operator_mod' };
+const CMPOPS = { '==': 'operator_equals', '<': 'operator_lt', '>': 'operator_gt' };
+const MATHOPS = { abs: 'abs', floor: 'floor', int: 'floor', ceil: 'ceiling', sqrt: 'sqrt', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', ln: 'ln', log: 'log', exp: 'e ^' };
+const REP0 = { x: 'motion_xposition', y: 'motion_yposition', direction: 'motion_direction', size: 'looks_size', answer: 'sensing_answer', mouse_x: 'sensing_mousex', mouse_y: 'sensing_mousey', timer: 'sensing_timer', days_since_2000: 'sensing_dayssince2000' };
+const BOOL0 = { mouse_down: 'sensing_mousedown' };
+const STMT = {
+  move: ['motion_movesteps', [['STEPS', 'n']]],
+  turn_right: ['motion_turnright', [['DEGREES', 'n']]],
+  turn_left: ['motion_turnleft', [['DEGREES', 'n']]],
+  go_to: ['motion_gotoxy', [['X', 'n'], ['Y', 'n']]],
+  set_x: ['motion_setx', [['X', 'n']]],
+  set_y: ['motion_sety', [['Y', 'n']]],
+  change_x: ['motion_changexby', [['DX', 'n']]],
+  change_y: ['motion_changeyby', [['DY', 'n']]],
+  point: ['motion_pointindirection', [['DIRECTION', 'n']]],
+  glide: ['motion_glidesecstoxy', [['SECS', 'n'], ['X', 'n'], ['Y', 'n']]],
+  bounce: ['motion_ifonedgebounce', []],
+  show: ['looks_show', []],
+  hide: ['looks_hide', []],
+  set_size: ['looks_setsizeto', [['SIZE', 'n']]],
+  change_size: ['looks_changesizeby', [['CHANGE', 'n']]],
+  next_costume: ['looks_nextcostume', []],
+  wait: ['control_wait', [['DURATION', 'n']]],
+  wait_until: ['control_wait_until', [['CONDITION', 'b']]],
+  ask: ['sensing_askandwait', [['QUESTION', 't']]],
+  reset_timer: ['sensing_resettimer', []],
+  pen_down: ['pen_penDown', []],
+  pen_up: ['pen_penUp', []],
+  pen_clear: ['pen_clear', []],
+  stamp: ['pen_stamp', []],
+  set_pen_size: ['pen_setPenSizeTo', [['SIZE', 'n']]],
+  change_pen_size: ['pen_changePenSizeBy', [['SIZE', 'n']]],
+};
+
+function blk(ctx, op, extra) {
+  const id = 'b' + (++ctx.g.n);
+  ctx.count = (ctx.count || 0) + 1;
+  ctx.blocks[id] = Object.assign({ opcode: op, next: null, parent: null, inputs: {}, fields: {}, shadow: false, topLevel: false }, extra || {});
+  if (op.startsWith('pen_')) ctx.g.pen = true;
+  return id;
+}
+function menu(ctx, parentId, op, field, value) {
+  const id = blk(ctx, op, { shadow: true });
+  ctx.blocks[id].fields[field] = [value, null];
+  ctx.blocks[id].parent = parentId;
+  return id;
+}
+function strArg(n, what) {
+  if (n.t !== 'str') throw new PyErr(`${what}は "文字" の形で直接書いてください`, n.line);
+  return n.v;
+}
+function broadcastId(ctx, name) {
+  if (!ctx.g.bc.has(name)) ctx.g.bc.set(name, 'm' + (++ctx.g.n));
+  return ctx.g.bc.get(name);
+}
+function findVar(ctx, name) { return ctx.loc.vars.get(name) || ctx.g.vars.get(name); }
+function findList(ctx, name) { return ctx.loc.lists.get(name) || ctx.g.lists.get(name); }
+function listField(ctx, name, line) {
+  if (!findList(ctx,name)) throw new PyErr(`「${name}」はリストではありません`, line);
+  return [name, findList(ctx,name)];
+}
+
+/* inputs */
+function inp(ctx, pid, node, kind) {
+  if (kind === 'b') {
+    const d = ex(ctx, node);
+    if (!d.bool) throw new PyErr('ここには条件式(a > b, and, or, not, key_pressed(..) など)が必要です', node.line);
+    ctx.blocks[d.blk].parent = pid;
+    return [2, d.blk];
+  }
+  const d = ex(ctx, node);
+  if (d.lit) {
+    let ty = d.lit[0];
+    if (ty === 4 && kind === 't') ty = 10;
+    return [1, [ty, d.lit[1]]];
+  }
+  const shadow = kind === 'n' ? [4, '0'] : [10, ''];
+  if (d.inl) return [3, d.inl, shadow];
+  ctx.blocks[d.blk].parent = pid;
+  return [3, d.blk, shadow];
+}
+function set(ctx, id, key, node, kind) {
+  if (kind === 'b' && node.t === 'bool') {
+    // a boolean slot cannot hold a literal: true becomes (1 = 1), false is an empty slot
+    if (node.v) {
+      const e = blk(ctx, 'operator_equals');
+      ctx.blocks[e].inputs.OPERAND1 = [1, [10, '1']];
+      ctx.blocks[e].inputs.OPERAND2 = [1, [10, '1']];
+      ctx.blocks[e].parent = id;
+      ctx.blocks[id].inputs[key] = [2, e];
+    }
+    return;
+  }
+  ctx.blocks[id].inputs[key] = inp(ctx, id, node, kind);
+}
+
+function isStr(n) {
+  return n.t === 'str' || n.t === 'fstr' || (n.t === 'bin' && n.op === '+' && (isStr(n.l) || isStr(n.r))) ||
+    (n.t === 'call' && (n.name === 'join' || n.name === 'str' || n.name === 'letter'));
+}
+
+function nameRef(ctx, n) {
+  if (ctx.params.has(n.v)) {
+    const isBool = ctx.boolParams.has(n.v);
+    const id = blk(ctx, isBool ? 'argument_reporter_boolean' : 'argument_reporter_string_number');
+    ctx.blocks[id].fields.VALUE = [n.v, null];
+    return isBool ? { blk: id, bool: true } : { blk: id };
+  }
+  if (findVar(ctx,n.v)) return { inl: [12, n.v, findVar(ctx,n.v)] };
+  if (findList(ctx,n.v)) throw new PyErr(`リスト「${n.v}」は ${n.v}[番号] か len(${n.v}) の形で使ってください`, n.line);
+  for (const [tn, o] of ctx.g.locals) if (tn !== ctx.name && (o.vars.has(n.v) || o.lists.has(n.v))) throw new PyErr(`「${n.v}」は ${tn} 専用の変数です。ここからは ${n.v} of "${tn}" で読み取れます`, n.line);
+  throw new PyErr(`「${n.v}」という変数がありません(先に ${n.v} = 値 で作るか、宣言タブに書いてください)`, n.line);
+}
+
+function ex(ctx, n) {
+  switch (n.t) {
+    case 'num': return { lit: [4, n.v] };
+    case 'str': return { lit: [10, n.v] };
+    case 'bool': return { lit: [10, n.v ? 'true' : 'false'] };
+    case 'name': return nameRef(ctx, n);
+    case 'fstr': {
+      if (!n.parts.length) return { lit: [10, ''] };
+      let acc = n.parts[0];
+      for (let i = 1; i < n.parts.length; i++) acc = { t: 'join2', a: acc, b: n.parts[i], line: n.line };
+      if (n.parts.length === 1 && acc.t !== 'str') acc = { t: 'join2', a: acc, b: { t: 'str', v: '', line: n.line }, line: n.line };
+      return ex(ctx, acc);
+    }
+    case 'join2': {
+      const id = blk(ctx, 'operator_join');
+      set(ctx, id, 'STRING1', n.a, 't');
+      set(ctx, id, 'STRING2', n.b, 't');
+      return { blk: id };
+    }
+    case 'un': {
+      if (n.op === 'not') {
+        const id = blk(ctx, 'operator_not');
+        set(ctx, id, 'OPERAND', n.e, 'b');
+        return { blk: id, bool: true };
+      }
+      if (n.e.t === 'num') return { lit: [4, String(-Number(n.e.v))] };
+      const id = blk(ctx, 'operator_subtract');
+      ctx.blocks[id].inputs.NUM1 = [1, [4, '0']];
+      set(ctx, id, 'NUM2', n.e, 'n');
+      return { blk: id };
+    }
+    case 'bin': {
+      const op = n.op;
+      if (op === '+' && (isStr(n.l) || isStr(n.r))) return ex(ctx, { t: 'join2', a: n.l, b: n.r, line: n.line });
+      if (NUMOPS[op]) {
+        const id = blk(ctx, NUMOPS[op]);
+        set(ctx, id, 'NUM1', n.l, 'n');
+        set(ctx, id, 'NUM2', n.r, 'n');
+        return { blk: id };
+      }
+      if (op === 'and' || op === 'or') {
+        const id = blk(ctx, 'operator_' + op);
+        set(ctx, id, 'OPERAND1', n.l, 'b');
+        set(ctx, id, 'OPERAND2', n.r, 'b');
+        return { blk: id, bool: true };
+      }
+      if (CMPOPS[op]) {
+        const id = blk(ctx, CMPOPS[op]);
+        set(ctx, id, 'OPERAND1', n.l, 't');
+        set(ctx, id, 'OPERAND2', n.r, 't');
+        return { blk: id, bool: true };
+      }
+      // <=  >=  !=  are "not" of the opposite comparison
+      const inner = { '<=': '>', '>=': '<', '!=': '==' }[op];
+      if (inner) {
+        const nid = blk(ctx, 'operator_not');
+        const iid = blk(ctx, CMPOPS[inner]);
+        set(ctx, iid, 'OPERAND1', n.l, 't');
+        set(ctx, iid, 'OPERAND2', n.r, 't');
+        ctx.blocks[iid].parent = nid;
+        ctx.blocks[nid].inputs.OPERAND = [2, iid];
+        return { blk: nid, bool: true };
+      }
+      throw new PyErr(`未対応の演算子です: ${op}`, n.line);
+    }
+    case 'in': {
+      if (n.r.t !== 'name') throw new PyErr('「値 in リスト名」の形で書いてください', n.line);
+      const id = blk(ctx, 'data_listcontainsitem');
+      ctx.blocks[id].fields.LIST = listField(ctx, n.r.v, n.line);
+      set(ctx, id, 'ITEM', n.l, 't');
+      return { blk: id, bool: true };
+    }
+    case 'idx': {
+      const id = blk(ctx, 'data_itemoflist');
+      ctx.blocks[id].fields.LIST = listField(ctx, n.name, n.line);
+      set(ctx, id, 'INDEX', n.index, 'n');
+      return { blk: id };
+    }
+    case 'of': {
+      const owner = n.obj;
+      if (owner === 'Stage') {
+        if (ctx.g.vars.has(n.name)) return { inl: [12, n.name, ctx.g.vars.get(n.name)] };
+        throw new PyErr(`共通変数「${n.name}」はそのまま ${n.name} と書けます`, n.line);
+      }
+      const L = ctx.g.locals.get(owner);
+      if (!L) throw new PyErr(`「${owner}」というスプライトはありません`, n.line);
+      if (!L.vars.has(n.name)) throw new PyErr(`${owner} に変数「${n.name}」がありません(宣言タブで ${n.name} of "${owner}" = 値 と宣言してください。リストは読み取れません)`, n.line);
+      if (owner === ctx.name) return nameRef(ctx, { t: 'name', v: n.name, line: n.line });
+      const id = blk(ctx, 'sensing_of');
+      ctx.blocks[id].fields.PROPERTY = [n.name, null];
+      const m = menu(ctx, id, 'sensing_of_object_menu', 'OBJECT', owner);
+      ctx.blocks[id].inputs.OBJECT = [1, m];
+      return { blk: id };
+    }
+    case 'call': return callExpr(ctx, n);
+    case 'list': throw new PyErr('リストの [ ] は、変数の初期値として使ってください', n.line);
+    case 'method': throw new PyErr(`.${n.name}() は値を返さないので、式の中では使えません`, n.line);
+    default: throw new PyErr('この式は変換できません', n.line);
+  }
+}
+
+function callExpr(ctx, n) {
+  const a = n.args, nm = n.name;
+  const need = (k) => { if (a.length !== k) throw new PyErr(`${nm}() の引数は ${k} 個です`, n.line); };
+  if (ctx.procs[nm]) throw new PyErr(`自作ブロック ${nm}() は値を返せないので、式の中では使えません`, n.line);
+  if (REP0[nm]) { need(0); return { blk: blk(ctx, REP0[nm]) }; }
+  if (BOOL0[nm]) { need(0); return { blk: blk(ctx, BOOL0[nm]), bool: true }; }
+  if (MATHOPS[nm]) {
+    need(1);
+    const id = blk(ctx, 'operator_mathop');
+    ctx.blocks[id].fields.OPERATOR = [MATHOPS[nm], null];
+    set(ctx, id, 'NUM', a[0], 'n');
+    return { blk: id };
+  }
+  switch (nm) {
+    case 'costume_number': {
+      need(0);
+      const id = blk(ctx, 'looks_costumenumbername');
+      ctx.blocks[id].fields.NUMBER_NAME = ['number', null];
+      return { blk: id };
+    }
+    case 'random': {
+      need(2);
+      const id = blk(ctx, 'operator_random');
+      set(ctx, id, 'FROM', a[0], 'n');
+      set(ctx, id, 'TO', a[1], 'n');
+      return { blk: id };
+    }
+    case 'round': {
+      need(1);
+      const id = blk(ctx, 'operator_round');
+      set(ctx, id, 'NUM', a[0], 'n');
+      return { blk: id };
+    }
+    case 'len': {
+      need(1);
+      if (a[0].t === 'name' && findList(ctx,a[0].v)) {
+        const id = blk(ctx, 'data_lengthoflist');
+        ctx.blocks[id].fields.LIST = listField(ctx, a[0].v, n.line);
+        return { blk: id };
+      }
+      const id = blk(ctx, 'operator_length');
+      set(ctx, id, 'STRING', a[0], 't');
+      return { blk: id };
+    }
+    case 'str': {
+      need(1);
+      return ex(ctx, { t: 'join2', a: a[0], b: { t: 'str', v: '', line: n.line }, line: n.line });
+    }
+    case 'join': {
+      if (a.length < 2) throw new PyErr('join() には2つ以上の値が必要です', n.line);
+      let acc = a[0];
+      for (let i = 1; i < a.length; i++) acc = { t: 'join2', a: acc, b: a[i], line: n.line };
+      return ex(ctx, acc);
+    }
+    case 'letter': {
+      need(2);
+      const id = blk(ctx, 'operator_letter_of');
+      set(ctx, id, 'LETTER', a[0], 'n');
+      set(ctx, id, 'STRING', a[1], 't');
+      return { blk: id };
+    }
+    case 'contains': {
+      need(2);
+      const id = blk(ctx, 'operator_contains');
+      set(ctx, id, 'STRING1', a[0], 't');
+      set(ctx, id, 'STRING2', a[1], 't');
+      return { blk: id, bool: true };
+    }
+    case 'key_pressed': {
+      need(1);
+      const id = blk(ctx, 'sensing_keypressed');
+      const m = menu(ctx, id, 'sensing_keyoptions', 'KEY_OPTION', keyName(strArg(a[0], 'キー名')));
+      ctx.blocks[id].inputs.KEY_OPTION = [1, m];
+      return { blk: id, bool: true };
+    }
+    case 'touching': {
+      need(1);
+      let target = strArg(a[0], '触れる相手');
+      if (target === 'mouse') target = '_mouse_';
+      else if (target === 'edge') target = '_edge_';
+      const id = blk(ctx, 'sensing_touchingobject');
+      const m = menu(ctx, id, 'sensing_touchingobjectmenu', 'TOUCHINGOBJECTMENU', target);
+      ctx.blocks[id].inputs.TOUCHINGOBJECTMENU = [1, m];
+      return { blk: id, bool: true };
+    }
+    case 'input': throw new PyErr('input() は「変数 = input(\"質問\")」の形だけ使えます', n.line);
+    default: throw new PyErr(`「${nm}」という関数はありません`, n.line);
+  }
+}
+
+/* statements: each returns an array of block ids to be chained */
+function chain(ctx, stmts, parentId) {
+  let first = null, prev = null;
+  for (const s of stmts) {
+    for (const id of stmtIds(ctx, s)) {
+      if (prev) { ctx.blocks[prev].next = id; ctx.blocks[id].parent = prev; }
+      else { first = id; ctx.blocks[id].parent = parentId || null; }
+      prev = id;
+    }
+  }
+  return first;
+}
+
+function setVarBlock(ctx, name, valueNode, line) {
+  const id = blk(ctx, 'data_setvariableto');
+  ctx.blocks[id].fields.VARIABLE = [name, findVar(ctx,name)];
+  set(ctx, id, 'VALUE', valueNode, 't');
+  return id;
+}
+
+function stmtIds(ctx, s) {
+  switch (s.t) {
+    case 'if': {
+      const id = blk(ctx, s.else.length ? 'control_if_else' : 'control_if');
+      set(ctx, id, 'CONDITION', s.cond, 'b');
+      const a = chain(ctx, s.body, id);
+      if (a) ctx.blocks[id].inputs.SUBSTACK = [2, a];
+      if (s.else.length) {
+        const b = chain(ctx, s.else, id);
+        if (b) ctx.blocks[id].inputs.SUBSTACK2 = [2, b];
+      }
+      return [id];
+    }
+    case 'while': {
+      if (s.cond.t === 'bool' && s.cond.v === true) {
+        const id = blk(ctx, 'control_forever');
+        const a = chain(ctx, s.body, id);
+        if (a) ctx.blocks[id].inputs.SUBSTACK = [2, a];
+        return [id];
+      }
+      const id = blk(ctx, 'control_repeat_until');
+      const c = s.cond.t === 'un' && s.cond.op === 'not' ? s.cond.e : { t: 'un', op: 'not', e: s.cond, line: s.line };
+      set(ctx, id, 'CONDITION', c, 'b');
+      const a = chain(ctx, s.body, id);
+      if (a) ctx.blocks[id].inputs.SUBSTACK = [2, a];
+      return [id];
+    }
+    case 'for': {
+      const ids = [];
+      let body = s.body.slice();
+      let count;
+      if (s.var !== '_') {
+        const num = (v) => ({ t: 'num', v: String(v), line: s.line });
+        const nameN = { t: 'name', v: s.var, line: s.line };
+        const start = s.args.length === 2 ? s.args[0] : num(0);
+        if (s.args.length === 2) {
+          count = (s.args[0].t === 'num' && s.args[1].t === 'num')
+            ? num(Number(s.args[1].v) - Number(s.args[0].v))
+            : { t: 'bin', op: '-', l: s.args[1], r: s.args[0], line: s.line };
+        } else count = s.args[0];
+        ids.push(...stmtIds(ctx, { t: 'assign', op: '=', target: nameN, value: start, line: s.line }));
+        body.push({ t: 'assign', op: '+=', target: nameN, value: num(1), line: s.line });
+      } else {
+        count = s.args.length === 2
+          ? { t: 'bin', op: '-', l: s.args[1], r: s.args[0], line: s.line }
+          : s.args[0];
+      }
+      const id = blk(ctx, 'control_repeat');
+      set(ctx, id, 'TIMES', count, 'n');
+      const a = chain(ctx, body, id);
+      if (a) ctx.blocks[id].inputs.SUBSTACK = [2, a];
+      ids.push(id);
+      return ids;
+    }
+    case 'assign': return assignIds(ctx, s);
+    case 'expr': return callIds(ctx, s.e);
+    default: throw new PyErr('この文は変換できません', s.line);
+  }
+}
+
+function assignIds(ctx, s) {
+  const t = s.target;
+  if (t.t === 'of') throw new PyErr('ほかのスプライトの変数は書き換えられません(読み取りだけ)。broadcast でメッセージを送って、相手側で変更してください', s.line);
+  if (t.t === 'idx') {
+    if (s.op !== '=') throw new PyErr('リストの要素には = だけ使えます', s.line);
+    const id = blk(ctx, 'data_replaceitemoflist');
+    ctx.blocks[id].fields.LIST = listField(ctx, t.name, s.line);
+    set(ctx, id, 'INDEX', t.index, 'n');
+    set(ctx, id, 'ITEM', s.value, 't');
+    return [id];
+  }
+  const name = t.v;
+  if (ctx.params.has(name)) throw new PyErr(`引数「${name}」には代入できません(別の変数にコピーして使ってください)`, s.line);
+  if (findList(ctx,name)) {
+    if (s.op !== '=' || s.value.t !== 'list') throw new PyErr(`リスト「${name}」には = [ ... ] だけ代入できます`, s.line);
+    const ids = [];
+    const del = blk(ctx, 'data_deletealloflist');
+    ctx.blocks[del].fields.LIST = [name, findList(ctx,name)];
+    ids.push(del);
+    for (const it of s.value.items) {
+      const id = blk(ctx, 'data_addtolist');
+      ctx.blocks[id].fields.LIST = [name, findList(ctx,name)];
+      set(ctx, id, 'ITEM', it, 't');
+      ids.push(id);
+    }
+    return ids;
+  }
+  if (!findVar(ctx,name)) throw new PyErr(`変数「${name}」を作れませんでした`, s.line);
+  if (s.value.t === 'list') throw new PyErr(`「${name}」は数や文字の変数です。リストにするには他の場所でも [ ] を代入してください`, s.line);
+  const vf = [name, findVar(ctx,name)];
+  if (s.op === '=') {
+    if (s.value.t === 'call' && s.value.name === 'input') {
+      if (s.value.args.length > 1) throw new PyErr('input() の引数は質問の文字だけです', s.line);
+      const ask = blk(ctx, 'sensing_askandwait');
+      set(ctx, ask, 'QUESTION', s.value.args[0] || { t: 'str', v: '', line: s.line }, 't');
+      const setId = blk(ctx, 'data_setvariableto');
+      ctx.blocks[setId].fields.VARIABLE = vf;
+      const ans = blk(ctx, 'sensing_answer');
+      ctx.blocks[ans].parent = setId;
+      ctx.blocks[setId].inputs.VALUE = [3, ans, [10, '']];
+      return [ask, setId];
+    }
+    return [setVarBlock(ctx, name, s.value, s.line)];
+  }
+  if (s.op === '+=' || s.op === '-=') {
+    const id = blk(ctx, 'data_changevariableby');
+    ctx.blocks[id].fields.VARIABLE = vf;
+    const v = s.op === '-=' ? { t: 'un', op: '-', e: s.value, line: s.line } : s.value;
+    set(ctx, id, 'VALUE', v, 'n');
+    return [id];
+  }
+  const op = s.op === '*=' ? '*' : '/';
+  return [setVarBlock(ctx, name, { t: 'bin', op, l: { t: 'name', v: name, line: s.line }, r: s.value, line: s.line }, s.line)];
+}
+
+function callIds(ctx, e) {
+  if (e.t === 'method') {
+    if (e.obj.t !== 'name') throw new PyErr('メソッドはリストにだけ使えます', e.line);
+    const lf = listField(ctx, e.obj.v, e.line);
+    const a = e.args;
+    const need = (k) => { if (a.length !== k) throw new PyErr(`.${e.name}() の引数は ${k} 個です`, e.line); };
+    if (e.name === 'append') {
+      need(1);
+      const id = blk(ctx, 'data_addtolist'); ctx.blocks[id].fields.LIST = lf;
+      set(ctx, id, 'ITEM', a[0], 't'); return [id];
+    }
+    if (e.name === 'clear') {
+      need(0);
+      const id = blk(ctx, 'data_deletealloflist'); ctx.blocks[id].fields.LIST = lf; return [id];
+    }
+    if (e.name === 'remove') {
+      need(1);
+      const id = blk(ctx, 'data_deleteoflist'); ctx.blocks[id].fields.LIST = lf;
+      set(ctx, id, 'INDEX', a[0], 'n'); return [id];
+    }
+    if (e.name === 'insert') {
+      need(2);
+      const id = blk(ctx, 'data_insertatlist'); ctx.blocks[id].fields.LIST = lf;
+      set(ctx, id, 'INDEX', a[0], 'n');
+      set(ctx, id, 'ITEM', a[1], 't'); return [id];
+    }
+    throw new PyErr(`リストに .${e.name}() はありません(append / clear / remove / insert が使えます)`, e.line);
+  }
+
+  const nm = e.name, a = e.args;
+  const need = (k) => { if (a.length !== k) throw new PyErr(`${nm}() の引数は ${k} 個です`, e.line); };
+
+  if (ctx.procs[nm]) {
+    const p = ctx.procs[nm];
+    need(p.params.length);
+    const id = blk(ctx, 'procedures_call', {
+      mutation: { tagName: 'mutation', children: [], proccode: p.proccode, argumentids: JSON.stringify(p.argids), warp: String(p.warp) },
+    });
+    p.argids.forEach((aid, i) => set(ctx, id, aid, a[i], p.pbool[i] ? 'b' : 't'));
+    return [id];
+  }
+  if (nm === 'say' || nm === 'think' || nm === 'print') {
+    const base = nm === 'think' ? 'looks_think' : 'looks_say';
+    if (a.length === 1) {
+      const id = blk(ctx, base); set(ctx, id, 'MESSAGE', a[0], 't'); return [id];
+    }
+    if (a.length === 2 && nm !== 'print') {
+      const id = blk(ctx, base + 'forsecs');
+      set(ctx, id, 'MESSAGE', a[0], 't'); set(ctx, id, 'SECS', a[1], 'n'); return [id];
+    }
+    throw new PyErr(`${nm}() の引数は ${nm === 'print' ? '1' : '1 か 2'} 個です`, e.line);
+  }
+  if (nm === 'broadcast' || nm === 'broadcast_and_wait') {
+    need(1);
+    const name = strArg(a[0], 'メッセージ名');
+    const id = blk(ctx, nm === 'broadcast' ? 'event_broadcast' : 'event_broadcastandwait');
+    ctx.blocks[id].inputs.BROADCAST_INPUT = [1, [11, name, broadcastId(ctx, name)]];
+    return [id];
+  }
+  if (nm === 'stop_all') {
+    need(0);
+    const id = blk(ctx, 'control_stop', { mutation: { tagName: 'mutation', children: [], hasnext: 'false' } });
+    ctx.blocks[id].fields.STOP_OPTION = ['all', null];
+    return [id];
+  }
+  if (nm === 'set_pen' || nm === 'change_pen') {
+    need(2);
+    const p = strArg(a[0], '色の種類');
+    if (!['color', 'saturation', 'brightness', 'transparency'].includes(p)) throw new PyErr('色の種類は "color" "saturation" "brightness" "transparency" のどれかです', e.line);
+    const id = blk(ctx, nm === 'set_pen' ? 'pen_setPenColorParamTo' : 'pen_changePenColorParamBy');
+    const m = menu(ctx, id, 'pen_menu_colorParam', 'colorParam', p);
+    ctx.blocks[id].inputs.COLOR_PARAM = [1, m];
+    set(ctx, id, 'VALUE', a[1], 'n');
+    return [id];
+  }
+  if (nm === 'stop_this') {
+    need(0);
+    const id = blk(ctx, 'control_stop', { mutation: { tagName: 'mutation', children: [], hasnext: 'false' } });
+    ctx.blocks[id].fields.STOP_OPTION = ['this script', null];
+    return [id];
+  }
+  if (nm === 'pen_color') {
+    need(1);
+    const id = blk(ctx, 'pen_setPenColorToColor');
+    if (a[0].t === 'str') {
+      const c = a[0].v;
+      if (!/^#[0-9a-fA-F]{6}$/.test(c)) throw new PyErr('色は "#ff0000" のように # と6桁で書いてください', e.line);
+      ctx.blocks[id].inputs.COLOR = [1, [9, c.toLowerCase()]];
+    } else set(ctx, id, 'COLOR', a[0], 't');
+    return [id];
+  }
+  const def = STMT[nm];
+  if (!def) throw new PyErr(`「${nm}」という命令はありません`, e.line);
+  need(def[1].length);
+  const id = blk(ctx, def[0]);
+  def[1].forEach(([key, kind], i) => set(ctx, id, key, a[i], kind));
+  return [id];
+}
+
+/* ---------------- Targets ---------------- */
+function literalValue(node, line) {
+  if (node.t === 'num') return Number(node.v);
+  if (node.t === 'str') return node.v;
+  if (node.t === 'bool') return node.v ? 'true' : 'false';
+  if (node.t === 'un' && node.op === '-' && node.e.t === 'num') return -Number(node.e.v);
+  throw new PyErr('変数の初期値は 数 か "文字" だけ書けます', line || node.line);
+}
+
+function visit(node, fn) {
+  if (Array.isArray(node)) { node.forEach((x) => visit(x, fn)); return; }
+  if (node && typeof node === 'object') {
+    if (node.t) fn(node);
+    for (const k of Object.keys(node)) {
+      const v = node[k];
+      if (v && typeof v === 'object') visit(v, fn);
+    }
+  }
+}
+
+const EVENTS = new Set(['flag', 'key', 'clicked', 'message', 'warp']);
+
+function svgCostume(color) {
+  const stroke = color[1];
+  return `<svg version="1.1" width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg"><circle cx="30" cy="30" r="27" fill="${color[0]}" stroke="${stroke}" stroke-width="2"/><path d="M33 17 L51 30 L33 43 Z" fill="#ffffff"/></svg>`;
+}
+const EMPTY_SVG = '<svg version="1.1" width="2" height="2" viewBox="-1 -1 2 2" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g/></svg>';
+const BACKDROP_SVG = '<svg version="1.1" width="480" height="360" viewBox="0 0 480 360" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="360" fill="#ffffff"/></svg>';
+const PALETTE = [['#4c97ff', '#3373cc'], ['#ff6680', '#e64d6b'], ['#59c059', '#389438'], ['#ffab19', '#cf8b17'], ['#9966ff', '#774dcb'], ['#ff8c1a', '#db6e00']];
+
+function enc(s) { return new TextEncoder().encode(s); }
+
+const DECL_TAB = '宣言';
+
+/*
+ * input: { decl: string, targets: [{ name, isStage, code }] }
+ * Errors are PyErr with .file ("宣言" or the target name) and .line.
+ */
+function compileProject(input) {
+  const wrap = (file, fn) => {
+    try { return fn(); } catch (e) { if (e instanceof PyErr && e.file === undefined) e.file = file; throw e; }
+  };
+
+  // ---- targets: Stage first, unique names
+  let defs = (input.targets || []).map((t) => ({ name: t.name, isStage: !!t.isStage, code: t.code || '' }));
+  if (!defs.some((t) => t.isStage)) defs.unshift({ name: 'Stage', isStage: true, code: '' });
+  defs = [defs.find((t) => t.isStage)].concat(defs.filter((t) => !t.isStage));
+  const seen = new Set();
+  for (const t of defs) {
+    if (!t.name.trim()) throw Object.assign(new PyErr('スプライト名が空です', 0), { file: t.name });
+    if (seen.has(t.name)) throw Object.assign(new PyErr(`スプライト名「${t.name}」が重複しています`, 0), { file: t.name });
+    seen.add(t.name);
+  }
+  const spriteNames = new Set(defs.filter((t) => !t.isStage).map((t) => t.name));
+
+  // ---- parse every file
+  const declAst = wrap(DECL_TAB, () => parseProgram(input.decl || ''));
+  const asts = new Map();
+  for (const T of defs) {
+    asts.set(T.name, wrap(T.name, () => {
+      const ast = parseProgram(T.code);
+      for (const n of ast) {
+        if (n.t === 'def') continue;
+        if (n.t === 'class') throw new PyErr('class は使えません。スプライトごとにタブを分けて、def だけを書いてください', n.line);
+        throw new PyErr('変数やリストの宣言は「宣言」タブに書いてください。このタブには def だけ書けます', n.line);
+      }
+      return ast;
+    }));
+  }
+
+  // ---- declarations
+  const gInit = new Map(), lInit = new Map();
+  wrap(DECL_TAB, () => {
+    for (const s of declAst) {
+      const form = '宣言タブには「名前 = 初期値」か「名前 of "スプライト名" = 初期値」だけ書けます';
+      if (s.t !== 'assign' || s.op !== '=') throw new PyErr(form, s.line);
+      let name, owner = null;
+      if (s.target.t === 'name') name = s.target.v;
+      else if (s.target.t === 'of') { name = s.target.name; owner = s.target.obj; }
+      else throw new PyErr(form, s.line);
+      if (s.value.t === 'list') s.value.items.forEach((it) => literalValue(it, s.line));
+      else literalValue(s.value, s.line);
+      if (owner === null || owner === 'Stage') {
+        if (gInit.has(name)) throw new PyErr(`「${name}」が二重に宣言されています`, s.line);
+        gInit.set(name, s.value);
+      } else {
+        if (!spriteNames.has(owner)) throw new PyErr(`「${owner}」というスプライトはありません(タブの名前と同じにしてください)`, s.line);
+        const m = lInit.get(owner) || new Map();
+        if (m.has(name)) throw new PyErr(`「${name}」が二重に宣言されています`, s.line);
+        m.set(name, s.value);
+        lInit.set(owner, m);
+      }
+    }
+  });
+
+  // ---- classify names (variable vs list) across all files
+  const listNames = new Set(), varNames = new Set();
+  const markDecl = (name, v) => (v.t === 'list' ? listNames : varNames).add(name);
+  gInit.forEach((v, k) => markDecl(k, v));
+  lInit.forEach((m) => m.forEach((v, k) => markDecl(k, v)));
+  const allAsts = [...asts.values()];
+  visit(allAsts, (n) => {
+    if (n.t === 'assign') {
+      if (n.target.t === 'idx') listNames.add(n.target.name);
+      else if (n.target.t === 'name' && n.value.t === 'list') listNames.add(n.target.v);
+    } else if (n.t === 'method' && n.obj.t === 'name') listNames.add(n.obj.v);
+    else if (n.t === 'idx') listNames.add(n.name);
+    else if (n.t === 'in' && n.r.t === 'name') listNames.add(n.r.v);
+  });
+
+  // ---- variable tables
+  const g = { n: 0, vars: new Map(), lists: new Map(), bc: new Map(), pen: false, locals: new Map() };
+  let seq = 0;
+  const newId = (p) => p + (++seq);
+  gInit.forEach((v, k) => (v.t === 'list' ? g.lists : g.vars).set(k, newId(v.t === 'list' ? 'l' : 'v')));
+  for (const T of defs) g.locals.set(T.name, { vars: new Map(), lists: new Map() });
+  wrap(DECL_TAB, () => {
+    lInit.forEach((m, owner) => m.forEach((v, k) => {
+      if (g.vars.has(k) || g.lists.has(k)) throw new PyErr(`「${k}」は共通変数としても宣言されています。専用にするなら共通のほうを消してください`, v.line);
+      const L = g.locals.get(owner);
+      (v.t === 'list' ? L.lists : L.vars).set(k, newId(v.t === 'list' ? 'l' : 'v'));
+    }));
+  });
+  // names that are used without a declaration become shared variables
+  for (const T of defs) {
+    wrap(T.name, () => {
+      const infer = (name, line) => {
+        const L = g.locals.get(T.name);
+        if (L.vars.has(name) || L.lists.has(name) || g.vars.has(name) || g.lists.has(name)) return;
+        for (const [tn, o] of g.locals) {
+          if (tn !== T.name && (o.vars.has(name) || o.lists.has(name))) {
+            throw new PyErr(`「${name}」は ${tn} 専用の変数です。ここでも使うなら宣言タブで共通にするか、別の名前にしてください`, line);
+          }
+        }
+        if (listNames.has(name)) g.lists.set(name, newId('l')); else g.vars.set(name, newId('v'));
+      };
+      visit(asts.get(T.name), (n) => {
+        if (n.t === 'assign' && n.target.t === 'name') infer(n.target.v, n.line);
+        else if (n.t === 'assign' && n.target.t === 'idx') infer(n.target.name, n.line);
+        else if (n.t === 'for' && n.var !== '_') {
+          if (listNames.has(n.var)) throw new PyErr(`「${n.var}」はリストなので for の変数にできません`, n.line);
+          infer(n.var, n.line);
+        } else if (n.t === 'method' && n.obj.t === 'name') infer(n.obj.v, n.line);
+        else if (n.t === 'idx') infer(n.name, n.line);
+        else if (n.t === 'in' && n.r.t === 'name') infer(n.r.v, n.line);
+      });
+    });
+  }
+
+  // ---- compile each target
+  const assets = new Map();
+  const addAsset = (svg) => { const h = md5(enc(svg)); assets.set(h + '.svg', svg); return h; };
+  const outTargets = [];
+  const preview = [];
+  let spriteNo = 0;
+  const stats = { sprites: 0, scripts: 0, blocks: 0, variables: 0, lists: 0 };
+
+  for (const T of defs) {
+    const loc = g.locals.get(T.name);
+    const ctx = { g, loc, blocks: {}, params: new Set(), boolParams: new Set(), procs: {}, isStage: T.isStage, name: T.name };
+    const tdefs = asts.get(T.name);
+
+    wrap(T.name, () => {
+      for (const d of tdefs) {
+        for (const dec of d.decs) if (!EVENTS.has(dec.name)) throw new PyErr(`@${dec.name} は使えません(flag / key / clicked / message / warp)`, dec.line);
+        if (!d.decs.some((x) => x.name !== 'warp')) {
+          if (ctx.procs[d.name]) throw new PyErr(`自作ブロック ${d.name} が重複しています`, d.line);
+          ctx.procs[d.name] = {
+            params: d.params,
+            pbool: d.pbool,
+            proccode: d.name + d.params.map((_, i) => (d.pbool[i] ? ' %b' : ' %s')).join(''),
+            argids: d.params.map((_, i) => 'a' + (++g.n) + '_' + i),
+            warp: d.decs.some((x) => x.name === 'warp'),
+          };
+        }
+      }
+
+      let y = 40;
+      for (const d of tdefs) {
+        wrap(T.name, () => {
+          const before = ctx.count || 0;
+          const evs = d.decs.filter((x) => x.name !== 'warp');
+          if (evs.length > 1) throw new PyErr('1つの関数に付けられるイベントは1つだけです', d.line);
+          ctx.params = new Set(d.params);
+          ctx.boolParams = new Set(d.params.filter((_, i) => d.pbool[i]));
+          let hat;
+          if (evs.length === 0) {
+            const p = ctx.procs[d.name];
+            hat = blk(ctx, 'procedures_definition');
+            const proto = blk(ctx, 'procedures_prototype', {
+              shadow: true,
+              mutation: {
+                tagName: 'mutation', children: [], proccode: p.proccode,
+                argumentids: JSON.stringify(p.argids), argumentnames: JSON.stringify(p.params),
+                argumentdefaults: JSON.stringify(p.params.map((_, i) => (p.pbool[i] ? 'false' : ''))), warp: String(p.warp),
+              },
+            });
+            ctx.blocks[proto].parent = hat;
+            ctx.blocks[hat].inputs.custom_block = [1, proto];
+            p.params.forEach((pn, i) => {
+              const r = blk(ctx, p.pbool[i] ? 'argument_reporter_boolean' : 'argument_reporter_string_number', { shadow: true });
+              ctx.blocks[r].fields.VALUE = [pn, null];
+              ctx.blocks[r].parent = proto;
+              ctx.blocks[proto].inputs[p.argids[i]] = [1, r];
+            });
+          } else {
+            if (d.params.length) throw new PyErr('イベントの関数には引数を付けられません', d.line);
+            const ev = evs[0];
+            if (ev.name === 'flag') hat = blk(ctx, 'event_whenflagclicked');
+            else if (ev.name === 'clicked') hat = blk(ctx, T.isStage ? 'event_whenstageclicked' : 'event_whenthisspriteclicked');
+            else if (ev.name === 'key') {
+              if (ev.args.length !== 1) throw new PyErr('@key("space") のようにキー名を1つ書いてください', ev.line);
+              hat = blk(ctx, 'event_whenkeypressed');
+              ctx.blocks[hat].fields.KEY_OPTION = [keyName(strArg(ev.args[0], 'キー名')), null];
+            } else {
+              if (ev.args.length !== 1) throw new PyErr('@message("名前") のようにメッセージ名を1つ書いてください', ev.line);
+              const nm = strArg(ev.args[0], 'メッセージ名');
+              hat = blk(ctx, 'event_whenbroadcastreceived');
+              ctx.blocks[hat].fields.BROADCAST_OPTION = [nm, broadcastId(ctx, nm)];
+            }
+          }
+          ctx.blocks[hat].topLevel = true;
+          ctx.blocks[hat].x = 40;
+          ctx.blocks[hat].y = y;
+          const first = chain(ctx, d.body, hat);
+          if (first) ctx.blocks[hat].next = first;
+          y += ((ctx.count || 0) - before) * 44 + 90;
+          stats.scripts++;
+        });
+      }
+    });
+    stats.blocks += Object.values(ctx.blocks).filter((b) => !b.shadow).length;
+
+    const base = {
+      isStage: T.isStage, name: T.name, variables: {}, lists: {}, broadcasts: {}, blocks: ctx.blocks, comments: {},
+      currentCostume: 0, costumes: [], sounds: [], volume: 100,
+    };
+    let color = null;
+    if (T.isStage) {
+      const h = addAsset(BACKDROP_SVG);
+      base.costumes.push({ assetId: h, name: 'backdrop1', bitmapResolution: 1, md5ext: h + '.svg', dataFormat: 'svg', rotationCenterX: 240, rotationCenterY: 180 });
+      Object.assign(base, { layerOrder: 0, tempo: 60, videoTransparency: 50, videoState: 'on', textToSpeechLanguage: null });
+    } else {
+      stats.sprites++;
+      const empty = input.costume === 'empty';
+      color = empty ? null : PALETTE[spriteNo % PALETTE.length];
+      const h = addAsset(empty ? EMPTY_SVG : svgCostume(color));
+      const rc = empty ? 1 : 30;
+      base.costumes.push({ assetId: h, name: 'costume1', bitmapResolution: 1, md5ext: h + '.svg', dataFormat: 'svg', rotationCenterX: rc, rotationCenterY: rc });
+      Object.assign(base, {
+        layerOrder: ++spriteNo, visible: true, x: 0, y: 0, size: 100, direction: 90, draggable: false, rotationStyle: 'all around',
+      });
+      const init = lInit.get(T.name) || new Map();
+      for (const [nm, id] of loc.vars) { const iv = init.get(nm); base.variables[id] = [nm, iv ? literalValue(iv) : 0]; stats.variables++; }
+      for (const [nm, id] of loc.lists) { const iv = init.get(nm); base.lists[id] = [nm, iv ? iv.items.map((x) => literalValue(x)) : []]; stats.lists++; }
+    }
+    outTargets.push(base);
+    preview.push({ name: T.name, isStage: T.isStage, color });
+  }
+
+  const stage = outTargets[0];
+  for (const [nm, id] of g.vars) {
+    const iv = gInit.get(nm);
+    stage.variables[id] = [nm, iv ? literalValue(iv) : 0];
+    stats.variables++;
+  }
+  for (const [nm, id] of g.lists) {
+    const iv = gInit.get(nm);
+    stage.lists[id] = [nm, iv ? iv.items.map((x) => literalValue(x)) : []];
+    stats.lists++;
+  }
+  for (const [nm, id] of g.bc) stage.broadcasts[id] = nm;
+
+  const project = {
+    targets: outTargets,
+    monitors: [],
+    extensions: g.pen ? ['pen'] : [],
+    meta: { semver: '3.0.0', vm: '0.2.0', agent: '' },
+  };
+  let jsonCache = null;
+  return {
+    project,
+    get json() { return jsonCache || (jsonCache = JSON.stringify(project)); },
+    assets: [...assets].map(([name, svg]) => ({ name, data: svg })),
+    stats,
+    preview,
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { compileProject, md5, PyErr, STMT };
+
+/* Sample projects: { name, decl, files:[{name,isStage,code}] } */
+const SAMPLES = [
+  {
+    name: '四角形をかく',
+    decl: '',
+    files: [
+      { name: 'Stage', isStage: true, code: '' },
+      { name: 'Sprite1', isStage: false, code: `# ペンで四角形をかきます
+@flag
+def main():
+    pen_clear()
+    go_to(-50, -50)
+    pen_color("#e6194b")
+    pen_down()
+    for i in range(4):
+        move(100)
+        turn_right(90)
+    pen_up()
+` },
+    ],
+  },
+  {
+    name: '自作ブロックで多角形',
+    decl: '',
+    files: [
+      { name: 'Stage', isStage: true, code: '' },
+      { name: 'Painter', isStage: false, code: `# 自作ブロック(デコレータなしの def)は引数つき。
+# @warp を付けると「画面を更新せずに実行」になります。
+@warp
+def polygon(sides, length):
+    for _ in range(sides):
+        move(length)
+        turn_right(360 / sides)
+
+@flag
+def main():
+    pen_clear()
+    go_to(-40, 0)
+    pen_color("#3373cc")
+    pen_down()
+    polygon(5, 80)
+    pen_up()
+    say("できた!", 2)
+` },
+    ],
+  },
+  {
+    name: 'よけゲーム(専用変数)',
+    decl: `# 宣言タブ: 変数とリストをここにまとめます
+# 名前 = 初期値            ... 全スプライト共通
+# 名前 of "スプライト名" = 初期値 ... そのスプライト専用
+score = 0
+log = []
+hp of "Player" = 3
+`,
+    files: [
+      { name: 'Stage', isStage: true, code: `@message("gameover")
+def over():
+    stop_all()
+` },
+      { name: 'Player', isStage: false, code: `@flag
+def start():
+    go_to(0, -140)
+    score = 0
+    hp = 3
+    log.clear()
+    say("矢印キーで動かそう", 2)
+    while True:
+        if key_pressed("left"):
+            change_x(-10)
+        if key_pressed("right"):
+            change_x(10)
+        wait(0.02)
+
+@message("hit")
+def damaged():
+    hp -= 1
+    say(f"いたい! のこり {hp}", 1)
+    if hp < 1:
+        broadcast("gameover")
+` },
+      { name: 'Enemy', isStage: false, code: `@flag
+def drop():
+    set_size(60)
+    go_to(random(-200, 200), 170)
+    while True:
+        change_y(-7)
+        if touching("Player"):
+            broadcast("hit")
+            go_to(random(-200, 200), 170)
+        if y() < -170:
+            score += 1
+            log.append(score)
+            say(f"かわした {score} (HP {hp of 'Player'})", 0.3)
+            go_to(random(-200, 200), 170)
+` },
+    ],
+  },
+  {
+    name: '質問に答える',
+    decl: `name = ""
+`,
+    files: [
+      { name: 'Stage', isStage: true, code: '' },
+      { name: 'Sprite1', isStage: false, code: `# input() は「聞いて待つ」ブロックに変わります
+@flag
+def main():
+    name = input("お名前は?")
+    say("こんにちは、" + name + "さん!", 2)
+    for i in range(3):
+        say(f"{i + 1} 回目")
+        wait(0.5)
+` },
+    ],
+  },
+];
+if (typeof module !== 'undefined') module.exports = { SAMPLES };
+
+/* Tiny Scratch-like runtime: runs the generated sb3 blocks and draws the stage. */
+class StageRuntime {
+  constructor(project, preview, canvas, ui) {
+    this.project = project;
+    this.canvas = canvas;
+    this.ui = ui || {};
+    this.ctx = canvas.getContext('2d');
+    this.pen = document.createElement('canvas');
+    this.pen.width = 480; this.pen.height = 360;
+    this.penCtx = this.pen.getContext('2d');
+    this.penCtx.lineCap = 'round';
+    this.colors = new Map(preview.map((p) => [p.name, p.color]));
+    this.running = false;
+    this.mouse = { x: 0, y: 0, down: false };
+    this.keys = new Set();
+    this.dead = false;
+    this.last = 0;
+    this.buildTargets();
+    this.resetState();
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /* ---------- setup ---------- */
+  buildTargets() {
+    this.targets = this.project.targets.map((j) => ({
+      j, name: j.name, isStage: j.isStage, blocks: j.blocks,
+      varIdByName: new Map(Object.entries(j.variables).map(([id, v]) => [v[0], id])),
+      procs: null,
+    }));
+    this.byName = new Map(this.targets.map((t) => [t.name, t]));
+    this.sprites = this.targets.filter((t) => !t.isStage).sort((a, b) => a.j.layerOrder - b.j.layerOrder);
+  }
+  resetState() {
+    this.epoch = (this.epoch || 0) + 1;
+    this.threads = [];
+    this.cells = this.cells || new Map();
+    this.lists = this.lists || new Map();
+    for (const l of this.lists.values()) l.length = 0;
+    this.askPending = null;
+    this.answer = '';
+    this.timerStart = performance.now();
+    this.spin = 0; this.fast = false; this.deadline = 0;
+    for (const t of this.targets) {
+      for (const [id, v] of Object.entries(t.j.variables)) this.cell(id).v = v[1];
+      for (const [id, v] of Object.entries(t.j.lists)) { const l = this.listById(id); l.length = 0; for (const x of v[1]) l.push(x); }
+      if (!t.isStage) {
+        Object.assign(t, { x: t.j.x, y: t.j.y, dir: t.j.direction, size: t.j.size, visible: t.j.visible, bubble: null, penDown: false, pen: { c: 50, s: 100, v: 100, a: 0 }, penSize: 1, ps: null });
+      }
+    }
+    this.penCtx.clearRect(0, 0, 480, 360);
+    this._ss = null; this._lw = null;
+    if (this.ui.onAsk) this.ui.onAsk(null);
+    this.running = false;
+    this.dirty = true;
+  }
+
+  /* ---------- public controls ---------- */
+  run() {
+    this.resetState();
+    this.running = true;
+    this.startHats('event_whenflagclicked');
+  }
+  stop() {
+    this.epoch++;
+    this.threads = [];
+    this.askPending = null;
+    if (this.ui.onAsk) this.ui.onAsk(null);
+    for (const s of this.sprites) s.bubble = null;
+    this.running = false;
+    this.dirty = true;
+  }
+  destroy() { this.dead = true; cancelAnimationFrame(this.raf); }
+  submitAnswer(text) {
+    if (!this.askPending) return;
+    this.answer = text;
+    this.askPending.done = true;
+  }
+
+  /* ---------- threads ---------- */
+  hatIndex() {
+    if (!this._hats) {
+      this._hats = new Map();
+      for (const t of this.targets) {
+        for (const [id, b] of Object.entries(t.blocks)) {
+          if (!b.topLevel) continue;
+          if (!this._hats.has(b.opcode)) this._hats.set(b.opcode, []);
+          this._hats.get(b.opcode).push({ t, id, b });
+        }
+      }
+    }
+    return this._hats;
+  }
+  startHats(opcode, match) {
+    const started = [];
+    for (const h of this.hatIndex().get(opcode) || []) {
+      if (match && !match(h.b, h.t)) continue;
+      started.push(this.startThread(h.t, h.id));
+    }
+    return started;
+  }
+  startThread(t, hatId) {
+    const old = this.threads.find((th) => th.t === t && th.hat === hatId);
+    const th = { t, hat: hatId, epoch: this.epoch, done: false };
+    if (!t.hc) t.hc = new Map();
+    let node = t.hc.get(hatId);
+    if (!node) { node = this.cstack(t, t.blocks[hatId].next, { warp: false, params: null }); t.hc.set(hatId, node); }
+    const fr = { a: [], stop: false };
+    th.gen = node.sync ? (function* () { node.f(fr); })() : node.f(fr);
+    this.fast = false;
+    if (old) { this.threads[this.threads.indexOf(old)] = th; old.done = true; } else this.threads.push(th);
+    return th;
+  }
+  /* One frame: like Scratch, keep stepping every thread in rounds until something visible
+     changed (redraw) or the time budget is used up. Threads that wait on a timer sleep until the next frame. */
+  tick() {
+    this.frameNo = (this.frameNo || 0) + 1;
+    this.redraw = false;
+    const t0 = performance.now();
+    this.deadline = t0 + (this.turbo ? 26 : 18);
+    let live = 0;
+    for (const th of this.threads) if (!th.done) live++;
+    this.fast = !!this.turbo && live === 1;
+    let active, rounds = 0;
+    do {
+      active = 0;
+      for (let i = 0; i < this.threads.length; i++) {
+        const th = this.threads[i];
+        if (th.done || th.sleep === this.frameNo) continue;
+        if (th.epoch !== this.epoch) { th.done = true; continue; }
+        try {
+          const r = th.gen.next();
+          if (r.done) th.done = true;
+          else if (r.value === 'tick') th.sleep = this.frameNo;
+          else active++;
+        } catch (e) {
+          th.done = true;
+          if (e !== StageRuntime.STOP_ALL && this.ui.onError) this.ui.onError(String(e && e.message || e));
+        }
+      }
+    } while (active > 0 && (this.turbo || !this.redraw) && ((++rounds & 7) !== 0 || performance.now() < this.deadline) && this.threads.length);
+    this.threads = this.threads.filter((th) => !th.done && th.epoch === this.epoch);
+    if (!this.threads.length && !this.askPending && this.running && !this.hasKeyOrClickHats()) this.running = false;
+    if (this.redraw || this.threads.length) this.dirty = true;
+  }
+  hasKeyOrClickHats() {
+    if (this._kc === undefined) {
+      const h = this.hatIndex();
+      this._kc = ['event_whenkeypressed', 'event_whenthisspriteclicked', 'event_whenstageclicked', 'event_whenbroadcastreceived'].some((op) => h.has(op));
+    }
+    return this._kc;
+  }
+
+  /* ---------- value helpers ---------- */
+  num(v) { const n = Number(v); return Number.isNaN(n) ? 0 : n; }
+  str(v) { return typeof v === 'number' ? String(Number.isInteger(v) ? v : Number(v.toPrecision(12))) : String(v === undefined ? '' : v); }
+  cmp(a, b) {
+    const na = Number(a), nb = Number(b);
+    if (a === '' || b === '' || Number.isNaN(na) || Number.isNaN(nb)) {
+      const sa = String(a).toLowerCase(), sb = String(b).toLowerCase();
+      return sa < sb ? -1 : sa > sb ? 1 : 0;
+    }
+    return na - nb;
+  }
+  radius(t) { return this.colors.get(t.name) ? 27 * t.size / 100 : 1; }
+  cell(id) { let c = this.cells.get(id); if (!c) { c = { v: 0 }; this.cells.set(id, c); } return c; }
+  listById(id) { let l = this.lists.get(id); if (!l) { l = []; this.lists.set(id, l); } return l; }
+  touching(t, what) {
+    if (!t.visible) return false;
+    const r = this.radius(t);
+    if (what === '_mouse_') return Math.hypot(t.x - this.mouse.x, t.y - this.mouse.y) <= r;
+    if (what === '_edge_') return t.x - r < -240 || t.x + r > 240 || t.y - r < -180 || t.y + r > 180;
+    const o = this.byName.get(what);
+    return !!o && !o.isStage && o.visible && Math.hypot(t.x - o.x, t.y - o.y) <= r + this.radius(o);
+  }
+
+  /* ---------- compile blocks to closures ----------
+     Reporters become  fr => value.  Statements become nodes {sync, f, stop}:
+     sync nodes are plain functions, others are generator functions (they may wait / loop / yield).
+     fr = { a: custom block arguments, stop: "stop this script" flag }. */
+  carg(t, b, k, kind, ctx) {
+    const i = b.inputs[k], K = StageRuntime.K;
+    const conv = (v) => (kind === 'n' ? this.num(v) : kind === 's' ? this.str(v) : kind === 'b' ? !!v : v);
+    if (!i) return K(conv(kind === 'n' ? 0 : ''));
+    const v = i[1];
+    if (typeof v === 'string') {
+      const f = this.cexpr(t, v, ctx);
+      if (f.k) return K(conv(f.v));
+      if (kind === 'r' || f.t === kind) return f;
+      const g = kind === 'n' ? (fr) => { const x = f(fr); return typeof x === 'number' && x === x ? x : this.num(x); }
+        : kind === 's' ? (fr) => this.str(f(fr)) : (fr) => !!f(fr);
+      g.t = kind; return g;
+    }
+    if (Array.isArray(v)) {
+      if (v[0] === 12) {
+        const c = this.cell(v[2]);
+        if (kind === 'r') return (fr) => c.v;
+        const g = kind === 'n' ? () => { const x = c.v; return typeof x === 'number' && x === x ? x : this.num(x); }
+          : kind === 's' ? () => this.str(c.v) : () => !!c.v;
+        g.t = kind; return g;
+      }
+      return K(conv(v[1]));
+    }
+    return K(conv(''));
+  }
+  cexpr(t, id, ctx) {
+    const b = t.blocks[id], K = StageRuntime.K, rt = this;
+    const A = (k, kind) => this.carg(t, b, k, kind, ctx);
+    const T = (f, ty) => { f.t = ty; return f; };
+    const un = (a, fn, ty) => (a.k ? K(fn(a.v)) : T((fr) => fn(a(fr)), ty));
+    const bi = (a, c, fn, ty) => (a.k && c.k ? K(fn(a.v, c.v)) : T((fr) => fn(a(fr), c(fr)), ty));
+    const eqv = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x === y : rt.cmp(x, y) === 0);
+    const ltv = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x < y : rt.cmp(x, y) < 0);
+    const gtv = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x > y : rt.cmp(x, y) > 0);
+    const numLit = (f) => (f.k && typeof f.v === 'string' && /^-?\d+(\.\d+)?$/.test(f.v) ? K(Number(f.v)) : f);
+    switch (b.opcode) {
+      case 'operator_add': { const a = A('NUM1', 'n'), c = A('NUM2', 'n');
+        return a.k && c.k ? K(a.v + c.v) : T(c.k ? (fr) => a(fr) + c.v : a.k ? (fr) => a.v + c(fr) : (fr) => a(fr) + c(fr), 'n'); }
+      case 'operator_subtract': { const a = A('NUM1', 'n'), c = A('NUM2', 'n');
+        return a.k && c.k ? K(a.v - c.v) : T(c.k ? (fr) => a(fr) - c.v : a.k ? (fr) => a.v - c(fr) : (fr) => a(fr) - c(fr), 'n'); }
+      case 'operator_multiply': { const a = A('NUM1', 'n'), c = A('NUM2', 'n');
+        return a.k && c.k ? K(a.v * c.v) : T(c.k ? (fr) => a(fr) * c.v : a.k ? (fr) => a.v * c(fr) : (fr) => a(fr) * c(fr), 'n'); }
+      case 'operator_divide': { const a = A('NUM1', 'n'), c = A('NUM2', 'n');
+        return a.k && c.k ? K(a.v / c.v) : T(c.k ? (fr) => a(fr) / c.v : a.k ? (fr) => a.v / c(fr) : (fr) => a(fr) / c(fr), 'n'); }
+      case 'operator_mod': return bi(A('NUM1', 'n'), A('NUM2', 'n'), (a, m) => { let r = a % m; if (r / m < 0) r += m; return Number.isNaN(r) ? 0 : r; }, 'n');
+      case 'operator_random': { const a = A('FROM', 'n'), c = A('TO', 'n');
+        return T((fr) => { let x = a(fr), y = c(fr); if (x > y) { const q = x; x = y; y = q; }
+          return Number.isInteger(x) && Number.isInteger(y) ? x + Math.floor(Math.random() * (y - x + 1)) : x + Math.random() * (y - x); }, 'n'); }
+      case 'operator_round': return un(A('NUM', 'n'), Math.round, 'n');
+      case 'operator_mathop': {
+        const d = Math.PI / 180;
+        const M = { abs: Math.abs, floor: Math.floor, ceiling: Math.ceil, sqrt: Math.sqrt, sin: (x) => Math.round(Math.sin(x * d) * 1e10) / 1e10,
+          cos: (x) => Math.round(Math.cos(x * d) * 1e10) / 1e10, tan: (x) => Math.tan(x * d), asin: (x) => Math.asin(x) / d, acos: (x) => Math.acos(x) / d,
+          atan: (x) => Math.atan(x) / d, ln: Math.log, log: Math.log10, 'e ^': Math.exp, '10 ^': (x) => Math.pow(10, x) };
+        return un(A('NUM', 'n'), M[b.fields.OPERATOR[0]] || (() => 0), 'n'); }
+      case 'operator_join': return bi(A('STRING1', 's'), A('STRING2', 's'), (x, y) => x + y, 's');
+      case 'operator_letter_of': return bi(A('STRING', 's'), A('LETTER', 'n'), (x, n) => x.charAt(n - 1), 's');
+      case 'operator_length': return un(A('STRING', 's'), (x) => x.length, 'n');
+      case 'operator_contains': return bi(A('STRING1', 's'), A('STRING2', 's'), (x, y) => x.toLowerCase().includes(y.toLowerCase()), 'b');
+      case 'operator_equals': return bi(numLit(A('OPERAND1', 'r')), numLit(A('OPERAND2', 'r')), eqv, 'b');
+      case 'operator_lt': return bi(numLit(A('OPERAND1', 'r')), numLit(A('OPERAND2', 'r')), ltv, 'b');
+      case 'operator_gt': return bi(numLit(A('OPERAND1', 'r')), numLit(A('OPERAND2', 'r')), gtv, 'b');
+      case 'operator_and': { const a = A('OPERAND1', 'b'), c = A('OPERAND2', 'b'); return T((fr) => a(fr) && c(fr), 'b'); }
+      case 'operator_or': { const a = A('OPERAND1', 'b'), c = A('OPERAND2', 'b'); return T((fr) => a(fr) || c(fr), 'b'); }
+      case 'operator_not': return un(A('OPERAND', 'b'), (x) => !x, 'b');
+      case 'data_itemoflist': { const l = this.listById(b.fields.LIST[1]), ix = A('INDEX', 'n');
+        return (fr) => { const i = ix(fr); return i >= 1 && i <= l.length ? l[Math.floor(i) - 1] : ''; }; }
+      case 'data_lengthoflist': { const l = this.listById(b.fields.LIST[1]); return T(() => l.length, 'n'); }
+      case 'data_listcontainsitem': { const l = this.listById(b.fields.LIST[1]), it = A('ITEM', 's'); return T((fr) => { const v = it(fr); return l.some((x) => rt.cmp(x, v) === 0); }, 'b'); }
+      case 'argument_reporter_boolean': case 'argument_reporter_string_number': {
+        const isB = b.opcode === 'argument_reporter_boolean';
+        const ix = ctx && ctx.params ? ctx.params.indexOf(b.fields.VALUE[0]) : -1;
+        if (ix < 0) return K(isB ? false : 0);
+        return isB ? T((fr) => !!fr.a[ix], 'b') : (fr) => { const v = fr.a[ix]; return v === undefined ? 0 : v; };
+      }
+      case 'motion_xposition': return T(() => Math.round(t.x * 100) / 100, 'n');
+      case 'motion_yposition': return T(() => Math.round(t.y * 100) / 100, 'n');
+      case 'motion_direction': return T(() => t.dir, 'n');
+      case 'looks_size': return T(() => t.size, 'n');
+      case 'looks_costumenumbername': return K(1);
+      case 'sensing_answer': return () => rt.answer;
+      case 'sensing_mousex': return T(() => Math.round(rt.mouse.x), 'n');
+      case 'sensing_mousey': return T(() => Math.round(rt.mouse.y), 'n');
+      case 'sensing_mousedown': return T(() => rt.mouse.down, 'b');
+      case 'sensing_timer': return T(() => (performance.now() - rt.timerStart) / 1000, 'n');
+      case 'sensing_dayssince2000': return T(() => (Date.now() - Date.UTC(2000, 0, 1)) / 86400000, 'n');
+      case 'sensing_keyoptions': case 'sensing_touchingobjectmenu': case 'sensing_of_object_menu': case 'pen_menu_colorParam':
+        return K(Object.values(b.fields)[0][0]);
+      case 'sensing_keypressed': { const kf = this.cexpr(t, b.inputs.KEY_OPTION[1], ctx);
+        return T((fr) => { const k = kf(fr); return k === 'any' ? rt.keys.size > 0 : rt.keys.has(k); }, 'b'); }
+      case 'sensing_touchingobject': { const wf = this.cexpr(t, b.inputs.TOUCHINGOBJECTMENU[1], ctx); return T((fr) => rt.touching(t, wf(fr)), 'b'); }
+      case 'sensing_of': { const of = this.cexpr(t, b.inputs.OBJECT[1], ctx), prop = b.fields.PROPERTY[0];
+        return (fr) => { const o = rt.byName.get(of(fr)); if (!o) return 0; const id = o.varIdByName.get(prop); return id ? rt.cell(id).v : 0; }; }
+      default: return K('');
+    }
+  }
+
+  /* statement nodes */
+  static K(v) { const f = () => v; f.k = true; f.v = v; return f; }
+  gen(f, stop) { return { sync: false, f, stop: !!stop }; }
+  syn(f, stop) { return { sync: true, f, stop: !!stop }; }
+  asGen(n) { if (!n.sync) return n.f; const f = n.f; return function* (fr) { f(fr); }; }
+  seq(nodes) {
+    if (!nodes.length) return this.syn(() => {});
+    if (nodes.length === 1) return nodes[0];
+    const stop = nodes.some((n) => n.stop), fs = nodes.map((n) => n.f), n = fs.length;
+    if (nodes.every((x) => x.sync)) {
+      if (!stop) {
+        if (n === 2) { const [a, b] = fs; return this.syn((fr) => { a(fr); b(fr); }); }
+        if (n === 3) { const [a, b, c] = fs; return this.syn((fr) => { a(fr); b(fr); c(fr); }); }
+        if (n === 4) { const [a, b, c, d] = fs; return this.syn((fr) => { a(fr); b(fr); c(fr); d(fr); }); }
+        return this.syn((fr) => { for (let i = 0; i < n; i++) fs[i](fr); });
+      }
+      return this.syn((fr) => { for (let i = 0; i < n; i++) { fs[i](fr); if (fr.stop) return; } }, true);
+    }
+    const sy = nodes.map((x) => x.sync);
+    return this.gen(function* (fr) {
+      for (let i = 0; i < n; i++) {
+        if (sy[i]) fs[i](fr); else yield* fs[i](fr);
+        if (stop && fr.stop) return;
+      }
+    }, stop);
+  }
+  cstack(t, id, ctx) {
+    const nodes = [];
+    while (id) { nodes.push(this.cstmt(t, id, ctx)); id = t.blocks[id].next; }
+    return this.seq(nodes);
+  }
+  sub(t, b, k, ctx) { return this.cstack(t, b.inputs[k] ? b.inputs[k][1] : null, ctx); }
+  /* loop helper: body node + per-iteration continue check */
+  loopNode(body, test, warp, isRepeat) {
+    const rt = this, bs = body.sync, bf = body.f, bst = body.stop;
+    return this.gen(function* (fr) {
+      const times = isRepeat ? Math.floor(test(fr)) : 0;
+      for (let i = 0; isRepeat ? i < times : test === null || !test(fr); i++) {
+        if (bs) bf(fr); else yield* bf(fr);
+        if (bst && fr.stop) return;
+        if (warp || rt.fast) { if ((++rt.spin & 63) === 0 && performance.now() >= rt.deadline) yield; } else yield;
+      }
+    }, bst);
+  }
+  procEntry(t, code, callerWarp) {
+    const p = this.findProc(t, code);
+    if (!p) return null;
+    const warp = p.warp || callerWarp;
+    const key = code + (warp ? '|w' : '|n');
+    if (!t.pc) t.pc = new Map();
+    let e = t.pc.get(key);
+    if (e) return e;
+    e = { ready: false, sync: false, f: null, p };
+    t.pc.set(key, e);
+    const node = this.cstack(t, p.first, { warp, params: p.names });
+    e.sync = node.sync; e.f = node.f; e.ready = true;
+    return e;
+  }
+  cstmt(t, id, ctx) {
+    const b = t.blocks[id], rt = this, warp = !!(ctx && ctx.warp);
+    const A = (k, kind) => this.carg(t, b, k, kind, ctx);
+    const S = (f) => this.syn(f);
+    switch (b.opcode) {
+      case 'motion_movesteps': { const d = A('STEPS', 'n'); return S((fr) => { const r = (t.dir * Math.PI) / 180, v = d(fr); rt.setXY(t, t.x + v * Math.sin(r), t.y + v * Math.cos(r)); }); }
+      case 'motion_turnright': { const d = A('DEGREES', 'n'); return S((fr) => { t.dir = rt.wrapDir(t.dir + d(fr)); if (t.visible) rt.redraw = true; }); }
+      case 'motion_turnleft': { const d = A('DEGREES', 'n'); return S((fr) => { t.dir = rt.wrapDir(t.dir - d(fr)); if (t.visible) rt.redraw = true; }); }
+      case 'motion_gotoxy': { const x = A('X', 'n'), y = A('Y', 'n'); return S((fr) => rt.setXY(t, x(fr), y(fr))); }
+      case 'motion_setx': { const x = A('X', 'n'); return S((fr) => rt.setXY(t, x(fr), t.y)); }
+      case 'motion_sety': { const y = A('Y', 'n'); return S((fr) => rt.setXY(t, t.x, y(fr))); }
+      case 'motion_changexby': { const d = A('DX', 'n'); return S((fr) => rt.setXY(t, t.x + d(fr), t.y)); }
+      case 'motion_changeyby': { const d = A('DY', 'n'); return S((fr) => rt.setXY(t, t.x, t.y + d(fr))); }
+      case 'motion_pointindirection': { const d = A('DIRECTION', 'n'); return S((fr) => { t.dir = rt.wrapDir(d(fr)); }); }
+      case 'motion_ifonedgebounce': return S(() => {
+        const r = rt.radius(t);
+        const rad = (t.dir * Math.PI) / 180; let dx = Math.sin(rad), dy = Math.cos(rad);
+        if (t.x - r < -240) { dx = Math.abs(dx); t.x = -240 + r; }
+        else if (t.x + r > 240) { dx = -Math.abs(dx); t.x = 240 - r; }
+        if (t.y - r < -180) { dy = Math.abs(dy); t.y = -180 + r; }
+        else if (t.y + r > 180) { dy = -Math.abs(dy); t.y = 180 - r; }
+        t.dir = rt.wrapDir((Math.atan2(dx, dy) * 180) / Math.PI);
+      });
+      case 'motion_glidesecstoxy': { const sc = A('SECS', 'n'), X = A('X', 'n'), Y = A('Y', 'n');
+        return this.gen(function* (fr) {
+          const secs = sc(fr), x0 = t.x, y0 = t.y, x1 = X(fr), y1 = Y(fr), st = performance.now();
+          for (;;) {
+            const f = secs <= 0 ? 1 : Math.min(1, (performance.now() - st) / (secs * 1000));
+            rt.setXY(t, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+            if (f >= 1) break;
+            yield 'tick';
+          }
+        }); }
+      case 'looks_say': { const m = A('MESSAGE', 's'); return S((fr) => { t.bubble = { text: m(fr), think: false }; rt.redraw = true; }); }
+      case 'looks_think': { const m = A('MESSAGE', 's'); return S((fr) => { t.bubble = { text: m(fr), think: true }; rt.redraw = true; }); }
+      case 'looks_sayforsecs': case 'looks_thinkforsecs': { const m = A('MESSAGE', 's'), sc = A('SECS', 'n'), th = b.opcode === 'looks_thinkforsecs';
+        return this.gen(function* (fr) {
+          const bub = { text: m(fr), think: th }; t.bubble = bub; rt.redraw = true;
+          const end = performance.now() + sc(fr) * 1000;
+          while (performance.now() < end) yield 'tick';
+          if (t.bubble === bub) t.bubble = null;
+        }); }
+      case 'looks_show': return S(() => { t.visible = true; rt.redraw = true; });
+      case 'looks_hide': return S(() => { t.visible = false; rt.redraw = true; });
+      case 'looks_setsizeto': { const d = A('SIZE', 'n'); return S((fr) => { t.size = Math.max(5, d(fr)); rt.redraw = true; }); }
+      case 'looks_changesizeby': { const d = A('CHANGE', 'n'); return S((fr) => { t.size = Math.max(5, t.size + d(fr)); rt.redraw = true; }); }
+      case 'control_wait': { const d = A('DURATION', 'n');
+        return this.gen(function* (fr) { const end = performance.now() + d(fr) * 1000; do { yield 'tick'; } while (performance.now() < end); }); }
+      case 'control_wait_until': { const c = A('CONDITION', 'b'); return this.gen(function* (fr) { while (!c(fr)) yield 'tick'; }); }
+      case 'control_if': { const c = A('CONDITION', 'b'), body = this.sub(t, b, 'SUBSTACK', ctx), bf = body.f;
+        if (body.sync) return this.syn((fr) => { if (c(fr)) bf(fr); }, body.stop);
+        return this.gen(function* (fr) { if (c(fr)) yield* bf(fr); }, body.stop); }
+      case 'control_if_else': { const c = A('CONDITION', 'b'), x = this.sub(t, b, 'SUBSTACK', ctx), y = this.sub(t, b, 'SUBSTACK2', ctx), stop = x.stop || y.stop;
+        if (x.sync && y.sync) { const xf = x.f, yf = y.f; return this.syn((fr) => { if (c(fr)) xf(fr); else yf(fr); }, stop); }
+        const xg = this.asGen(x), yg = this.asGen(y);
+        return this.gen(function* (fr) { if (c(fr)) yield* xg(fr); else yield* yg(fr); }, stop); }
+      case 'control_repeat': return this.loopNode(this.sub(t, b, 'SUBSTACK', ctx), A('TIMES', 'n'), warp, true);
+      case 'control_forever': return this.loopNode(this.sub(t, b, 'SUBSTACK', ctx), null, warp, false);
+      case 'control_repeat_until': { const c = A('CONDITION', 'b'); return this.loopNode(this.sub(t, b, 'SUBSTACK', ctx), c, warp, false); }
+      case 'control_stop':
+        if ((b.fields.STOP_OPTION || [])[0] === 'all') return S(() => { rt.stop(); throw StageRuntime.STOP_ALL; });
+        return this.syn((fr) => { fr.stop = true; }, true);
+      case 'event_broadcast': case 'event_broadcastandwait': {
+        const name = b.inputs.BROADCAST_INPUT[1][1].toLowerCase();
+        const start = () => rt.startHats('event_whenbroadcastreceived', (hb) => hb.fields.BROADCAST_OPTION[0].toLowerCase() === name);
+        if (b.opcode === 'event_broadcast') return S(start);
+        return this.gen(function* () { const st = start(); while (st.some((x) => !x.done)) yield 'tick'; });
+      }
+      case 'sensing_askandwait': { const q = A('QUESTION', 's');
+        return this.gen(function* (fr) {
+          const text = q(fr), ask = { done: false };
+          rt.askPending = ask;
+          if (!t.isStage) t.bubble = { text, think: false };
+          if (rt.ui.onAsk) rt.ui.onAsk(text);
+          while (!ask.done) yield 'tick';
+          rt.askPending = null;
+          if (rt.ui.onAsk) rt.ui.onAsk(null);
+          if (!t.isStage) t.bubble = null;
+        }); }
+      case 'sensing_resettimer': return S(() => { rt.timerStart = performance.now(); });
+      case 'data_setvariableto': { const c = this.cell(b.fields.VARIABLE[1]), v = A('VALUE', 'r'); return S((fr) => { c.v = v(fr); }); }
+      case 'data_changevariableby': { const c = this.cell(b.fields.VARIABLE[1]), d = A('VALUE', 'n');
+        return S((fr) => { const x = c.v; c.v = (typeof x === 'number' && x === x ? x : rt.num(x)) + d(fr); }); }
+      case 'data_addtolist': { const l = this.listById(b.fields.LIST[1]), v = A('ITEM', 'r'); return S((fr) => { l.push(v(fr)); }); }
+      case 'data_deletealloflist': { const l = this.listById(b.fields.LIST[1]); return S(() => { l.length = 0; }); }
+      case 'data_deleteoflist': { const l = this.listById(b.fields.LIST[1]), ix = A('INDEX', 'n'); return S((fr) => { const i = ix(fr); if (i >= 1 && i <= l.length) l.splice(Math.floor(i) - 1, 1); }); }
+      case 'data_insertatlist': { const l = this.listById(b.fields.LIST[1]), ix = A('INDEX', 'n'), v = A('ITEM', 'r');
+        return S((fr) => { const i = ix(fr); if (i >= 1 && i <= l.length + 1) l.splice(Math.floor(i) - 1, 0, v(fr)); }); }
+      case 'data_replaceitemoflist': { const l = this.listById(b.fields.LIST[1]), ix = A('INDEX', 'n'), v = A('ITEM', 'r');
+        return S((fr) => { const i = ix(fr); if (i >= 1 && i <= l.length) l[Math.floor(i) - 1] = v(fr); }); }
+      case 'pen_penDown': return S(() => { t.penDown = true; rt.penDot(t); rt.redraw = true; });
+      case 'pen_penUp': return S(() => { t.penDown = false; });
+      case 'pen_clear': return S(() => { rt.penCtx.clearRect(0, 0, 480, 360); rt.redraw = true; });
+      case 'pen_stamp': return S(() => { rt.penCtx.save(); rt.drawSprite(rt.penCtx, t); rt.penCtx.restore(); rt.redraw = true; });
+      case 'pen_setPenSizeTo': { const d = A('SIZE', 'n'); return S((fr) => { t.penSize = Math.max(1, d(fr)); }); }
+      case 'pen_changePenSizeBy': { const d = A('SIZE', 'n'); return S((fr) => { t.penSize = Math.max(1, t.penSize + d(fr)); }); }
+      case 'pen_setPenColorToColor': { const c = A('COLOR', 'r'); return S((fr) => rt.setPenHex(t, rt.colorStr(c(fr)))); }
+      case 'pen_setPenColorParamTo': case 'pen_changePenColorParamBy': {
+        const pf = this.cexpr(t, b.inputs.COLOR_PARAM[1], ctx), v = A('VALUE', 'n'), set = b.opcode === 'pen_setPenColorParamTo';
+        const MAP = { color: 'c', saturation: 's', brightness: 'v', transparency: 'a' };
+        if (pf.k) {
+          const key = MAP[pf.v]; if (!key) return S(() => {});
+          return set ? S((fr) => { t.pen[key] = v(fr); t.ps = null; }) : S((fr) => { t.pen[key] += v(fr); t.ps = null; });
+        }
+        return S((fr) => { const key = MAP[pf(fr)]; if (key) { t.pen[key] = set ? v(fr) : t.pen[key] + v(fr); t.ps = null; } });
+      }
+      case 'procedures_call': {
+        const e = this.procEntry(t, b.mutation.proccode, warp);
+        if (!e) return S(() => {});
+        const ids = JSON.parse(b.mutation.argumentids), n = e.p.names.length;
+        const af = e.p.names.map((nm, i) => A(ids[i], e.p.kinds[i] === '%b' ? 'b' : 'r'));
+        const mk = n === 0 ? () => [] : n === 1 ? (fr) => [af[0](fr)] : n === 2 ? (fr) => [af[0](fr), af[1](fr)]
+          : n === 3 ? (fr) => [af[0](fr), af[1](fr), af[2](fr)] : (fr) => { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = af[i](fr); return a; };
+        if (e.ready && e.sync) { const ef = e.f; return S((fr) => { ef({ a: mk(fr), stop: false }); }); }
+        return this.gen(function* (fr) {
+          const nf = { a: mk(fr), stop: false };
+          if (e.sync) e.f(nf); else yield* e.f(nf);
+        });
+      }
+      default: return S(() => {});
+    }
+  }
+  findProc(t, code) {
+    if (!t.procs) {
+      t.procs = new Map();
+      for (const b of Object.values(t.blocks)) {
+        if (b.opcode !== 'procedures_definition') continue;
+        const m = t.blocks[b.inputs.custom_block[1]].mutation;
+        t.procs.set(m.proccode, { first: b.next, names: JSON.parse(m.argumentnames), ids: JSON.parse(m.argumentids), kinds: m.proccode.match(/%[sb]/g) || [], warp: m.warp === 'true' });
+      }
+    }
+    return t.procs.get(code);
+  }
+
+  /* ---------- pen ---------- */
+  setXY(t, x, y) {
+    if (t.penDown) {
+      const c = this.penCtx;
+      this.penPrep(t);
+      c.beginPath(); c.moveTo(240 + t.x, 180 - t.y); c.lineTo(240 + x, 180 - y); c.stroke();
+    }
+    t.x = x; t.y = y;
+    if (t.visible || t.penDown) this.redraw = true;
+  }
+  penPrep(t) {
+    const c = this.penCtx, st = this.penStyle(t);
+    if (this._ss !== st) { this._ss = st; c.strokeStyle = st; c.fillStyle = st; }
+    if (this._lw !== t.penSize) { this._lw = t.penSize; c.lineWidth = t.penSize; }
+  }
+  penDot(t) {
+    const c = this.penCtx, s = t.penSize;
+    this.penPrep(t);
+    if (s <= 2) c.fillRect(240 + t.x - s / 2, 180 - t.y - s / 2, s, s);
+    else { c.beginPath(); c.arc(240 + t.x, 180 - t.y, s / 2, 0, Math.PI * 2); c.fill(); }
+  }
+  penStyle(t) {
+    if (t.ps) return t.ps;
+    const { c, s, v, a } = t.pen;
+    const h = (((c * 3.6) % 360) + 360) % 360, S = Math.max(0, Math.min(100, s)) / 100, V = Math.max(0, Math.min(100, v)) / 100;
+    const k = (n) => { const q = (n + h / 60) % 6; return V - V * S * Math.max(0, Math.min(q, 4 - q, 1)); };
+    return (t.ps = `rgba(${Math.round(k(5) * 255)},${Math.round(k(3) * 255)},${Math.round(k(1) * 255)},${1 - Math.max(0, Math.min(100, a)) / 100})`);
+  }
+  colorStr(v) {
+    if (typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v)) return v;
+    return '#' + (Math.floor(this.num(v)) & 0xffffff).toString(16).padStart(6, '0');
+  }
+  setPenHex(t, hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return;
+    const n = parseInt(m[1], 16), R = (n >> 16) / 255, G = ((n >> 8) & 255) / 255, B = (n & 255) / 255;
+    const mx = Math.max(R, G, B), mn = Math.min(R, G, B), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === R ? ((G - B) / d + 6) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4;
+    t.pen = { c: (h * 60) / 3.6, s: mx ? (d / mx) * 100 : 0, v: mx * 100, a: 0 };
+    t.ps = null;
+  }
+  wrapDir(d) { d = ((d + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; }
+
+  /* ---------- input ---------- */
+  keyDown(key) {
+    if (!this.running && !this.threads.length) return;
+    this.keys.add(key);
+    this.startHats('event_whenkeypressed', (hb) => hb.fields.KEY_OPTION[0] === key || hb.fields.KEY_OPTION[0] === 'any');
+  }
+  keyUp(key) { this.keys.delete(key); }
+  pointer(x, y, down) { this.mouse.x = x; this.mouse.y = y; if (down !== undefined) this.mouse.down = down; }
+  click() {
+    if (!this.running && !this.threads.length) return;
+    const hit = [...this.sprites].reverse().find((t) => t.visible && Math.hypot(t.x - this.mouse.x, t.y - this.mouse.y) <= this.radius(t));
+    if (hit) this.startHats('event_whenthisspriteclicked', (hb, t) => t === hit);
+    else this.startHats('event_whenstageclicked');
+  }
+
+  /* ---------- drawing ---------- */
+  loop(now) {
+    if (this.dead) return;
+    this.raf = requestAnimationFrame(this.loop);
+    if (now - this.last >= 33) {
+      this.last = now;
+      if (this.threads.length || this.running) this.tick();
+    }
+    if (this.dirty) { this.dirty = false; this.draw(); }
+  }
+  drawSprite(c, t) {
+    const col = this.colors.get(t.name);
+    if (!col) return;
+    const r = 27 * (t.size / 100);
+    c.save();
+    c.translate(240 + t.x, 180 - t.y);
+    c.rotate(((t.dir - 90) * Math.PI) / 180);
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fillStyle = col[0]; c.fill(); c.lineWidth = 2; c.strokeStyle = col[1]; c.stroke();
+    c.beginPath(); const k = r / 27;
+    c.moveTo(3 * k, -13 * k); c.lineTo(21 * k, 0); c.lineTo(3 * k, 13 * k); c.closePath();
+    c.fillStyle = '#fff'; c.fill();
+    c.restore();
+  }
+  drawBubble(c, t) {
+    const text = t.bubble.text;
+    if (!text) return;
+    c.save();
+    c.font = '14px "Noto Sans JP", sans-serif';
+    const w = Math.min(220, Math.max(28, c.measureText(text).width + 20)), h = 28;
+    const r = this.radius(t);
+    let bx = 240 + t.x + r * 0.4, by = 180 - t.y - r - h - 8;
+    bx = Math.max(4, Math.min(476 - w, bx)); by = Math.max(4, Math.min(356 - h, by));
+    c.fillStyle = '#fff'; c.strokeStyle = '#8a97a6'; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect(bx, by, w, h, t.bubble.think ? 14 : 8); c.fill(); c.stroke();
+    c.fillStyle = '#1b2530'; c.textBaseline = 'middle';
+    let shown = text;
+    while (c.measureText(shown).width > w - 14 && shown.length > 1) shown = shown.slice(0, -1);
+    c.fillText(shown === text ? shown : shown.slice(0, -1) + '…', bx + 10, by + h / 2 + 1);
+    c.restore();
+  }
+  draw() {
+    const c = this.ctx, k = this.canvas.width / 480;
+    c.setTransform(k, 0, 0, k, 0, 0);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 480, 360);
+    c.drawImage(this.pen, 0, 0);
+    for (const t of this.sprites) if (t.visible) this.drawSprite(c, t);
+    for (const t of this.sprites) if (t.visible && t.bubble) this.drawBubble(c, t);
+  }
+  snapshot() {
+    const out = [];
+    for (const t of this.targets) {
+      for (const [id, v] of Object.entries(t.j.variables)) out.push({ scope: t.isStage ? '' : t.name, name: v[0], value: this.str(this.cell(id).v) });
+    }
+    for (const t of this.targets) {
+      for (const [id, v] of Object.entries(t.j.lists)) {
+        const l = this.lists.get(id) || [];
+        out.push({ scope: t.isStage ? '' : t.name, name: v[0], value: `[${l.length}] ` + l.slice(0, 8).map((x) => this.str(x)).join(', ') + (l.length > 8 ? ' …' : '') });
+      }
+    }
+    return out;
+  }
+}
+StageRuntime.STOP_ALL = { stopAll: true };
+if (typeof module !== 'undefined') module.exports = { StageRuntime };
+
+'use strict';
+/* sb3 project.json -> Python-like source (the inverse of compiler.js, for the blocks it supports). */
+
+const PY_KEYWORDS = new Set(['if', 'elif', 'else', 'while', 'for', 'in', 'def', 'class', 'pass', 'return', 'break', 'continue',
+  'and', 'or', 'not', 'True', 'False', 'of', 'import', 'from', 'global', 'nonlocal', 'try', 'with', 'lambda', 'del', 'raise', 'is', 'None']);
+
+function ident(name) {
+  let s = String(name).replace(/[^A-Za-z0-9_\u0080-￿]/g, '_');
+  if (!s || /^[0-9]/.test(s)) s = '_' + s;
+  if (PY_KEYWORDS.has(s)) s += '_';
+  return s;
+}
+function quote(s) { return JSON.stringify(String(s)); }
+function isNumStr(s) { return /^-?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) && Number.isFinite(Number(s)); }
+/* Huge initial values (a 10-million-item buffer list, a 1MB string) would make the declaration tab unusable.
+   Keep a short placeholder and say what was left out, as a comment. */
+const BIG_LIST = 300, BIG_STR = 2000;
+let bigNotes = [];
+function pyList(name, items) {
+  items = items || [];
+  if (items.length > BIG_LIST) {
+    const same = items.every((x) => String(x) === String(items[0]));
+    bigNotes.push(`${name}: ${items.length}個`);
+    return `[]  # 元の初期値 ${items.length}個を省略${same ? '(すべて ' + pyValue(items[0]) + ')' : ''}。必要なら実行時に add で作ってください`;
+  }
+  return `[${items.map(pyValue).join(', ')}]`;
+}
+function pyVar(name, v) {
+  if (typeof v === 'string' && v.length > BIG_STR) { bigNotes.push(`${name}: ${v.length}文字`); return `""  # 元の初期値(${v.length}文字)を省略`; }
+  return pyValue(v);
+}
+function pyValue(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '0';
+  if (typeof v === 'boolean') return v ? 'True' : 'False';
+  const s = String(v === undefined || v === null ? '' : v);
+  return isNumStr(s) ? String(Number(s)) : quote(s);
+}
+function stripOuter(s) {
+  if (s[0] !== '(' || s[s.length - 1] !== ')') return s;
+  let d = 0, q = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '(') d++;
+    else if (c === ')') { d--; if (d === 0 && i < s.length - 1) return s; }
+  }
+  return s.slice(1, -1);
+}
+
+const KEY_BACK = { 'up arrow': 'up', 'down arrow': 'down', 'left arrow': 'left', 'right arrow': 'right' };
+const MATH_BACK = { abs: 'abs', floor: 'floor', ceiling: 'ceil', sqrt: 'sqrt', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', ln: 'ln', log: 'log', 'e ^': 'exp' };
+const BIN_BACK = { operator_add: '+', operator_subtract: '-', operator_multiply: '*', operator_divide: '/', operator_mod: '%' };
+const CMP_BACK = { operator_equals: '==', operator_lt: '<', operator_gt: '>' };
+const REP0_BACK = { motion_xposition: 'x()', motion_yposition: 'y()', motion_direction: 'direction()', looks_size: 'size()', sensing_answer: 'answer()', sensing_mousex: 'mouse_x()', sensing_mousey: 'mouse_y()', sensing_mousedown: 'mouse_down()', sensing_timer: 'timer()', sensing_dayssince2000: 'days_since_2000()' };
+const COLOR_PARAMS = ['color', 'saturation', 'brightness', 'transparency'];
+const BUILTIN_NAMES = new Set(['move', 'turn_right', 'turn_left', 'go_to', 'set_x', 'set_y', 'change_x', 'change_y', 'point', 'glide', 'bounce',
+  'show', 'hide', 'set_size', 'change_size', 'next_costume', 'wait', 'wait_until', 'ask', 'reset_timer', 'pen_down', 'pen_up', 'pen_clear', 'stamp',
+  'set_pen_size', 'change_pen_size', 'set_pen', 'change_pen', 'pen_color', 'say', 'think', 'print', 'broadcast', 'broadcast_and_wait', 'stop_all',
+  'stop_this', 'days_since_2000', 'x', 'y', 'direction', 'size', 'answer', 'mouse_x', 'mouse_y', 'timer', 'mouse_down', 'costume_number', 'random', 'round', 'len', 'str', 'join', 'letter',
+  'contains', 'key_pressed', 'touching', 'input', 'int', 'range', 'abs', 'floor', 'ceil', 'sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'ln', 'log', 'exp']);
+
+/* STMT_BACK is built from the compiler's own table when available so both stay in sync */
+function stmtBack() {
+  const out = {};
+  const T = typeof STMT !== 'undefined' ? STMT : require('./compiler.js').STMT;
+  for (const [name, [op, ins]] of Object.entries(T)) out[op] = { name, ins };
+  return out;
+}
+
+function decompileProject(project) {
+  bigNotes = [];
+  const notes = new Map();
+  const note = (op) => notes.set(op, (notes.get(op) || 0) + 1);
+  const STMT_BACK = stmtBack();
+  const stage = project.targets.find((t) => t.isStage) || project.targets[0];
+
+  /* ----- variable names ----- */
+  const unique = (orig, used) => { const b = ident(orig); let n = b, i = 2; while (used.has(n)) n = b + '_' + i++; used.add(n); return n; };
+  const gUsed = new Set();
+  const gVars = new Map(), gLists = new Map();
+  const declLines = [];
+  for (const [id, v] of Object.entries(stage.variables || {})) { const n = unique(v[0], gUsed); gVars.set(id, n); declLines.push(`${n} = ${pyVar(n, v[1])}`); }
+  for (const [id, v] of Object.entries(stage.lists || {})) { const n = unique(v[0], gUsed); gLists.set(id, n); declLines.push(`${n} = ${pyList(n, v[1])}`); }
+  const locals = new Map();
+  for (const t of project.targets) {
+    if (t.isStage) continue;
+    const used = new Set(gUsed);
+    const L = { vars: new Map(), lists: new Map(), byName: new Map() };
+    for (const [id, v] of Object.entries(t.variables || {})) { const n = unique(v[0], used); L.vars.set(id, n); L.byName.set(v[0], n); declLines.push(`${n} of ${quote(t.name)} = ${pyVar(n, v[1])}`); }
+    for (const [id, v] of Object.entries(t.lists || {})) { const n = unique(v[0], used); L.lists.set(id, n); declLines.push(`${n} of ${quote(t.name)} = ${pyList(n, v[1])}`); }
+    locals.set(t.name, L);
+  }
+
+  /* ----- one target ----- */
+  function decompileTarget(t) {
+    const B = t.blocks || {};
+    const L = locals.get(t.name) || { vars: new Map(), lists: new Map(), byName: new Map() };
+    const cx = { B, pend: [], params: new Map(), procs: new Map(), usedFn: new Set() };
+    const varName = (id, orig) => L.vars.get(id) || gVars.get(id) || ident(orig);
+    const listName = (field) => L.lists.get(field[1]) || gLists.get(field[1]) || ident(field[0]);
+
+    /* custom blocks */
+    for (const [, b] of Object.entries(B)) {
+      if (b.opcode !== 'procedures_definition') continue;
+      const proto = B[b.inputs && b.inputs.custom_block && b.inputs.custom_block[1]];
+      if (!proto || !proto.mutation) continue;
+      const code = proto.mutation.proccode;
+      let base = ident(code.replace(/%[sbn]/g, ' ').trim().replace(/\s+/g, '_') || 'block');
+      if (BUILTIN_NAMES.has(base)) base += '_';
+      let n = base, i = 2;
+      while (cx.usedFn.has(n)) n = base + '_' + i++;
+      cx.usedFn.add(n);
+      cx.procs.set(code, n);
+    }
+    const uniqueFn = (base) => { let n = base, i = 2; while (cx.usedFn.has(n)) n = base + '_' + i++; cx.usedFn.add(n); return n; };
+
+    const menuVal = (entry) => {
+      if (!entry) return null;
+      const v = entry[1];
+      if (typeof v === 'string' && B[v]) { const f = Object.values(B[v].fields || {})[0]; return f ? f[0] : null; }
+      if (Array.isArray(v)) return v[1];
+      return null;
+    };
+
+    /* ----- expressions ----- */
+    const lit = (type, value, kind) => {
+      if (type === 12) return null;
+      const s = String(value === undefined || value === null ? '' : value);
+      if (kind === 'n') return s === '' ? '0' : isNumStr(s) ? String(Number(s)) : quote(s);
+      return isNumStr(s) ? String(Number(s)) : quote(s);
+    };
+    const inp = (b, key, kind) => {
+      const e = b.inputs && b.inputs[key];
+      if (!e) return kind === 'b' ? '(1 == 0)' : kind === 'n' ? '0' : '""';
+      let v = e[1];
+      if (v === null || v === undefined) v = e[2];
+      if (typeof v === 'string') return blockExpr(v, kind);
+      if (Array.isArray(v)) {
+        if (v[0] === 12) return varName(v[2], v[1]);
+        if (v[0] === 13) { note('data_listcontents'); cx.pend.push('data_listcontents'); return '0'; }
+        return lit(v[0], v[1], kind);
+      }
+      return kind === 'n' ? '0' : '""';
+    };
+    const par = (b, key) => { const s = inp(b, key, 'n'); return s; };
+    const bin = (op, a, c) => `(${a} ${op} ${c})`;
+    const unsupportedExpr = (op) => { note(op); cx.pend.push(op); return '0'; };
+
+    function blockExpr(id, kind) {
+      const b = B[id];
+      if (!b) return '0';
+      const op = b.opcode;
+      if (BIN_BACK[op]) return bin(BIN_BACK[op], inp(b, 'NUM1', 'n'), inp(b, 'NUM2', 'n'));
+      if (CMP_BACK[op]) return bin(CMP_BACK[op], inp(b, 'OPERAND1', 't'), inp(b, 'OPERAND2', 't'));
+      if (REP0_BACK[op]) return REP0_BACK[op];
+      switch (op) {
+        case 'operator_and': return bin('and', inp(b, 'OPERAND1', 'b'), inp(b, 'OPERAND2', 'b'));
+        case 'operator_or': return bin('or', inp(b, 'OPERAND1', 'b'), inp(b, 'OPERAND2', 'b'));
+        case 'operator_not': return `(not ${inp(b, 'OPERAND', 'b')})`;
+        case 'operator_random': return `random(${par(b, 'FROM')}, ${par(b, 'TO')})`;
+        case 'operator_round': return `round(${stripOuter(par(b, 'NUM'))})`;
+        case 'operator_mathop': {
+          const f = MATH_BACK[(b.fields.OPERATOR || [])[0]];
+          return f ? `${f}(${stripOuter(par(b, 'NUM'))})` : unsupportedExpr(op + ':' + (b.fields.OPERATOR || [])[0]);
+        }
+        case 'operator_join': return `join(${stripOuter(inp(b, 'STRING1', 't'))}, ${stripOuter(inp(b, 'STRING2', 't'))})`;
+        case 'operator_letter_of': return `letter(${stripOuter(par(b, 'LETTER'))}, ${stripOuter(inp(b, 'STRING', 't'))})`;
+        case 'operator_length': return `len(${stripOuter(inp(b, 'STRING', 't'))})`;
+        case 'operator_contains': return `contains(${stripOuter(inp(b, 'STRING1', 't'))}, ${stripOuter(inp(b, 'STRING2', 't'))})`;
+        case 'data_variable': return varName(b.fields.VARIABLE[1], b.fields.VARIABLE[0]);
+        case 'data_itemoflist': return `${listName(b.fields.LIST)}[${stripOuter(par(b, 'INDEX'))}]`;
+        case 'data_lengthoflist': return `len(${listName(b.fields.LIST)})`;
+        case 'data_listcontainsitem': return `(${inp(b, 'ITEM', 't')} in ${listName(b.fields.LIST)})`;
+        case 'argument_reporter_string_number': case 'argument_reporter_boolean': {
+          const nm = b.fields.VALUE[0];
+          return cx.params.get(nm) || ident(nm);
+        }
+        case 'looks_costumenumbername': return (b.fields.NUMBER_NAME || [])[0] === 'number' ? 'costume_number()' : unsupportedExpr(op);
+        case 'sensing_keypressed': {
+          const k = menuVal(b.inputs.KEY_OPTION);
+          return k === null ? unsupportedExpr(op) : `key_pressed(${quote(KEY_BACK[k] || k)})`;
+        }
+        case 'sensing_touchingobject': {
+          const o = menuVal(b.inputs.TOUCHINGOBJECTMENU);
+          if (o === null) return unsupportedExpr(op);
+          return `touching(${quote(o === '_mouse_' ? 'mouse' : o === '_edge_' ? 'edge' : o)})`;
+        }
+        case 'sensing_of': {
+          const o = menuVal(b.inputs.OBJECT), prop = b.fields.PROPERTY && b.fields.PROPERTY[0];
+          const LO = locals.get(o);
+          if (o === '_stage_' || !LO || !LO.byName.has(prop)) return unsupportedExpr(op);
+          return `${LO.byName.get(prop)} of ${quote(o)}`;
+        }
+        default: return unsupportedExpr(op);
+      }
+    }
+
+    /* ----- statements ----- */
+    function emitLine(out, ind, text) {
+      if (cx.pend.length) { out.push(`${ind}# 未対応のブロックを 0 に置き換えました: ${cx.pend.join(', ')}`); cx.pend = []; }
+      out.push(ind + text);
+    }
+    function stack(first, ind, out) {
+      let id = first, real = false;
+      while (id && B[id]) {
+        if (stmt(id, ind, out)) real = true;
+        id = B[id].next;
+      }
+      if (!real) out.push(ind + 'pass');
+    }
+    const sub = (b, k) => (b.inputs && b.inputs[k] && typeof b.inputs[k][1] === 'string' ? b.inputs[k][1] : null);
+    const IND = '    ';
+
+    function stmt(id, ind, out) {
+      const b = B[id], op = b.opcode;
+      cx.pend = [];
+      const one = (text) => { emitLine(out, ind, text); return true; };
+      if (STMT_BACK[op]) {
+        const { name, ins } = STMT_BACK[op];
+        const args = ins.map(([key, kind]) => stripOuter(inp(b, key, kind)));
+        return one(`${name}(${args.join(', ')})`);
+      }
+      switch (op) {
+        case 'looks_say': return one(`say(${stripOuter(inp(b, 'MESSAGE', 't'))})`);
+        case 'looks_think': return one(`think(${stripOuter(inp(b, 'MESSAGE', 't'))})`);
+        case 'looks_sayforsecs': return one(`say(${stripOuter(inp(b, 'MESSAGE', 't'))}, ${stripOuter(inp(b, 'SECS', 'n'))})`);
+        case 'looks_thinkforsecs': return one(`think(${stripOuter(inp(b, 'MESSAGE', 't'))}, ${stripOuter(inp(b, 'SECS', 'n'))})`);
+        case 'event_broadcast': case 'event_broadcastandwait': {
+          const e = b.inputs.BROADCAST_INPUT;
+          const nm = e && (Array.isArray(e[1]) ? e[1][1] : menuVal(e));
+          if (nm === null || nm === undefined) { note(op); out.push(`${ind}# 未対応: ${op}`); return false; }
+          return one(`${op === 'event_broadcast' ? 'broadcast' : 'broadcast_and_wait'}(${quote(nm)})`);
+        }
+        case 'control_stop':
+          if ((b.fields.STOP_OPTION || [])[0] === 'all') return one('stop_all()');
+          if ((b.fields.STOP_OPTION || [])[0] === 'this script') return one('stop_this()');
+          note('control_stop:' + (b.fields.STOP_OPTION || [])[0]); out.push(`${ind}# 未対応: control_stop (${(b.fields.STOP_OPTION || [])[0]})`); return false;
+        case 'pen_setPenColorToColor': {
+          const e = b.inputs.COLOR, v = e && (Array.isArray(e[1]) ? e[1][1] : null);
+          if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return one(`pen_color(${quote(v)})`);
+          if (!e) { note(op); out.push(`${ind}# 未対応: ${op}`); return false; }
+          return one(`pen_color(${stripOuter(inp(b, 'COLOR', 't'))})`);
+        }
+        case 'pen_setPenColorParamTo': case 'pen_changePenColorParamBy': {
+          const p = menuVal(b.inputs.COLOR_PARAM);
+          if (!COLOR_PARAMS.includes(p)) { note(op); out.push(`${ind}# 未対応: ${op}`); return false; }
+          return one(`${op === 'pen_setPenColorParamTo' ? 'set_pen' : 'change_pen'}(${quote(p)}, ${stripOuter(inp(b, 'VALUE', 'n'))})`);
+        }
+        case 'data_setvariableto': return one(`${varName(b.fields.VARIABLE[1], b.fields.VARIABLE[0])} = ${stripOuter(inp(b, 'VALUE', 't'))}`);
+        case 'data_changevariableby': return one(`${varName(b.fields.VARIABLE[1], b.fields.VARIABLE[0])} += ${stripOuter(inp(b, 'VALUE', 'n'))}`);
+        case 'data_addtolist': return one(`${listName(b.fields.LIST)}.append(${stripOuter(inp(b, 'ITEM', 't'))})`);
+        case 'data_deletealloflist': return one(`${listName(b.fields.LIST)}.clear()`);
+        case 'data_deleteoflist': return one(`${listName(b.fields.LIST)}.remove(${stripOuter(inp(b, 'INDEX', 'n'))})`);
+        case 'data_insertatlist': return one(`${listName(b.fields.LIST)}.insert(${stripOuter(inp(b, 'INDEX', 'n'))}, ${stripOuter(inp(b, 'ITEM', 't'))})`);
+        case 'data_replaceitemoflist': return one(`${listName(b.fields.LIST)}[${stripOuter(inp(b, 'INDEX', 'n'))}] = ${stripOuter(inp(b, 'ITEM', 't'))}`);
+        case 'control_if': {
+          emitLine(out, ind, `if ${stripOuter(inp(b, 'CONDITION', 'b'))}:`);
+          stack(sub(b, 'SUBSTACK'), ind + IND, out); return true;
+        }
+        case 'control_if_else': {
+          emitLine(out, ind, `if ${stripOuter(inp(b, 'CONDITION', 'b'))}:`);
+          stack(sub(b, 'SUBSTACK'), ind + IND, out);
+          out.push(`${ind}else:`);
+          stack(sub(b, 'SUBSTACK2'), ind + IND, out); return true;
+        }
+        case 'control_repeat': {
+          emitLine(out, ind, `for _ in range(${stripOuter(inp(b, 'TIMES', 'n'))}):`);
+          stack(sub(b, 'SUBSTACK'), ind + IND, out); return true;
+        }
+        case 'control_forever': {
+          emitLine(out, ind, 'while True:');
+          stack(sub(b, 'SUBSTACK'), ind + IND, out); return true;
+        }
+        case 'control_while': {
+          emitLine(out, ind, `while ${stripOuter(inp(b, 'CONDITION', 'b'))}:`);
+          stack(sub(b, 'SUBSTACK'), ind + IND, out); return true;
+        }
+        case 'control_repeat_until': {
+          const c = stripOuter(inp(b, 'CONDITION', 'b'));
+          emitLine(out, ind, c.startsWith('not ') ? `while ${c.slice(4)}:` : `while not (${c}):`);
+          stack(sub(b, 'SUBSTACK'), ind + IND, out); return true;
+        }
+        case 'procedures_call': {
+          const name = cx.procs.get(b.mutation && b.mutation.proccode);
+          if (!name) { note(op); out.push(`${ind}# 未対応: 定義が見つからない自作ブロック`); return false; }
+          const ids = JSON.parse(b.mutation.argumentids || '[]');
+          const kinds = (b.mutation.proccode || '').match(/%[sb]/g) || [];
+          return one(`${name}(${ids.map((a, i) => stripOuter(inp(b, a, kinds[i] === '%b' ? 'b' : 't'))).join(', ')})`);
+        }
+        default: {
+          note(op);
+          out.push(`${ind}# 未対応: ${op}`);
+          // C-shaped blocks keep their contents out of the output
+          return false;
+        }
+      }
+    }
+
+    /* ----- scripts ----- */
+    const scripts = [];
+    for (const [id, b] of Object.entries(B)) {
+      if (!b.topLevel) continue;
+      const out = [];
+      cx.pend = [];
+      let header = null, fname = null;
+      switch (b.opcode) {
+        case 'event_whenflagclicked': header = ['@flag']; fname = uniqueFn('main'); break;
+        case 'event_whenthisspriteclicked': case 'event_whenstageclicked': header = ['@clicked']; fname = uniqueFn('on_click'); break;
+        case 'event_whenkeypressed': {
+          const k = b.fields.KEY_OPTION[0];
+          header = [`@key(${quote(KEY_BACK[k] || k)})`]; fname = uniqueFn('on_key_' + ident(KEY_BACK[k] || k)); break;
+        }
+        case 'event_whenbroadcastreceived': {
+          const m = b.fields.BROADCAST_OPTION[0];
+          header = [`@message(${quote(m)})`]; fname = uniqueFn('on_' + ident(m)); break;
+        }
+        case 'procedures_definition': {
+          const proto = B[b.inputs.custom_block[1]];
+          const m = proto.mutation;
+          const names = JSON.parse(m.argumentnames || '[]');
+          const kinds = m.proccode.match(/%[sb]/g) || [];
+          cx.params = new Map();
+          const used = new Set();
+          const pn = names.map((nm, i) => { const n = unique(nm, used); cx.params.set(nm, n); return kinds[i] === '%b' ? n + ': bool' : n; });
+          header = m.warp === 'true' ? ['@warp'] : [];
+          fname = cx.procs.get(m.proccode) + '(' + pn.join(', ') + ')';
+          break;
+        }
+        default: break;
+      }
+      if (!header) {
+        if (/^(argument_reporter|operator_|data_variable|data_itemoflist|data_lengthoflist|data_listcontainsitem|motion_(xposition|yposition|direction)|looks_(size|costumenumbername)|sensing_(answer|mousex|mousey|mousedown|timer|keypressed|touchingobject|of|dayssince2000|current|loudness|distanceto|colortouchingcolor|touchingcolor|username))/.test(b.opcode)) continue; // loose reporter left on the workspace
+        note(b.opcode); scripts.push(`# 未対応のスクリプト: ${b.opcode}`); continue;
+      }
+      out.push(...header);
+      out.push(`def ${fname.includes('(') ? fname : fname + '()'}:`);
+      stack(b.next, IND, out);
+      cx.params = new Map();
+      scripts.push(out.join('\n'));
+    }
+    return scripts.join('\n\n') + (scripts.length ? '\n' : '');
+  }
+
+  const files = [];
+  const st = project.targets.find((t) => t.isStage);
+  files.push({ name: 'Stage', isStage: true, code: st ? decompileTarget(st) : '' });
+  for (const t of project.targets) if (!t.isStage) files.push({ name: t.name, isStage: false, code: decompileTarget(t) });
+
+  const decl = declLines.length ? '# 読み込んだプロジェクトの変数・リスト\n' + declLines.join('\n') + '\n' : '';
+  return { decl, files, notes: [...notes].sort((a, b) => b[1] - a[1]), bigNotes };
+}
+
+if (typeof module !== 'undefined') module.exports = { decompileProject };
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const code = $('code'), gutter = $('gutter'), dl = $('dl'), pname = $('pname');
+  const stHead = $('stHead'), stMsg = $('stMsg'), counts = $('counts'), status = $('status'), dlNote = $('dlNote');
+  const tabsEl = $('tabs'), tabInfo = $('tabinfo'), jump = $('jump');
+  const canvas = $('stage'), runBtn = $('run'), stopBtn = $('stop'), runState = $('runState');
+  const turboBox = $('turbo'), costumeSel = $('costume'), sb3in = $('sb3in'), undoBtn = $('undoImport'), importNote = $('importNote');
+  const askRow = $('askrow'), askIn = $('askin'), askQ = $('askq'), watch = $('watch');
+
+  const DECL = '@decl';
+  const DECL_FILE = '宣言'; // name used by the compiler in error.file
+  const STORE = 'pysb3:v2';
+
+  const REF = [
+    ['ファイル(タブ)', [
+      ['宣言', '変数とリストをまとめて宣言するタブ'],
+      ['Stage', '背景のスクリプト'],
+      ['Sprite1, Sprite2 …', 'スプライトごとのタブ。[+ スプライト] で追加'],
+    ]],
+    ['宣言タブ', [
+      ['score = 0', '全スプライト共通の変数'],
+      ['log = [] / [1, 2, "a"]', '共通のリスト(初期値つき)'],
+      ['hp of "Player" = 3', 'Player 専用の変数(リストも同じ書き方)'],
+      ['hp of "Player"', 'ほかのスプライトの専用変数を読む(書き換えは不可)'],
+    ]],
+    ['スプライトのタブ', [
+      ['@flag', '旗が押されたとき'],
+      ['@key("space")', 'キーが押されたとき(up/down/left/right も可)'],
+      ['@clicked', 'スプライトがクリックされたとき'],
+      ['@message("名前")', 'メッセージを受け取ったとき'],
+      ['def 名前(a, b):', '自作ブロック(デコレータなし)。@warp で画面更新なし'],
+      ['def 名前(a, ok: bool):', '「: bool」を付けると <> の形の引数(条件として if に使える)'],
+      ['x = 1 / x += 1', '変数への代入(宣言なしで使うと共通変数になります)'],
+      ['x = input("質問")', '聞いて待つ → 答えを代入'],
+      ['if / elif / else', 'もし〜なら'],
+      ['while True: / while 条件:', 'ずっと / 〜まで繰り返す'],
+      ['for i in range(n):', 'n回繰り返す(iは0から)。range(a, b) も可'],
+      ['f"点数 {score}"', '文字をつなげる'],
+    ]],
+    ['動き', [
+      ['move(n) turn_right(n) turn_left(n)', '歩数・回転'],
+      ['go_to(x, y) set_x(x) set_y(y)', '座標へ'],
+      ['change_x(n) change_y(n)', 'x / y を変える'],
+      ['point(d) glide(秒, x, y) bounce()', '向き・滑る・端で跳ね返る'],
+      ['x() y() direction()', '現在の値'],
+    ]],
+    ['見た目・制御・調べる', [
+      ['say(m) say(m, 秒) think(m) print(m)', '言う / 考える'],
+      ['show() hide() set_size(n) change_size(n)', '表示・大きさ'],
+      ['wait(秒) wait_until(条件)', '待つ'],
+      ['broadcast("m") broadcast_and_wait("m")', 'メッセージを送る'],
+      ['stop_all()', 'すべてを止める'],
+      ['stop_this()', 'このスクリプトを止める(自作ブロックの中ではそのブロックだけ)'],
+      ['days_since_2000()', '2000年からの日数'],
+      ['key_pressed("a") touching("edge")', 'キー / 触れた(edge, mouse, スプライト名)'],
+      ['ask(q) answer() mouse_x() mouse_y() mouse_down()', '質問・マウス'],
+      ['timer() reset_timer()', 'タイマー'],
+    ]],
+    ['演算・リスト', [
+      ['+ - * / %  == != < > <= >=  and or not', '計算・比較・論理(文字が混ざる + は「つなげる」)'],
+      ['random(a, b) round(x) abs(x) sqrt(x)', '乱数・丸め・平方根'],
+      ['floor ceil sin cos tan asin acos atan ln log exp', '数学関数'],
+      ['len(s) letter(i, s) join(a, b) contains(s, t)', '文字の操作'],
+      ['items.append(x) .clear() .remove(i) .insert(i, x)', 'リストの追加・消す・挿入'],
+      ['items[i] items[i] = x len(items) x in items', '取り出す(番号は1から)・置き換え・長さ・含む'],
+    ]],
+    ['ペン', [
+      ['pen_down() pen_up() pen_clear() stamp()', 'ペンの操作'],
+      ['pen_color("#ff0000") pen_color(式) set_pen_size(n)', '色(式は数や "#rrggbb" の文字)・太さ(「ペン」拡張が自動で付きます)'],
+      ['set_pen("color", n) change_pen("brightness", n)', 'ペンの色(color / saturation / brightness / transparency、0〜100)'],
+    ]],
+  ];
+
+  /* ---------- reference + samples ---------- */
+  const refEl = $('ref');
+  REF.forEach(([title, items], i) => {
+    const d = document.createElement('details');
+    if (i === 1) d.open = true;
+    const s = document.createElement('summary'); s.textContent = title; d.appendChild(s);
+    const dlEl = document.createElement('dl');
+    items.forEach(([a, b]) => {
+      const dt = document.createElement('dt'); dt.textContent = a;
+      const dd = document.createElement('dd'); dd.textContent = b;
+      dlEl.append(dt, dd);
+    });
+    d.appendChild(dlEl); refEl.appendChild(d);
+  });
+  const sampleSel = $('sample');
+  SAMPLES.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = s.name; sampleSel.appendChild(o); });
+
+  /* ---------- state ---------- */
+  function fromSample(s, name) {
+    const files = s.files.map((f) => ({ name: f.name, isStage: !!f.isStage, code: f.code }));
+    const first = files.find((f) => !f.isStage) || files[0];
+    return { name: name || 'my-project', costume: 'circle', decl: s.decl, files, active: s.decl.trim() ? DECL : first.name };
+  }
+  let state;
+  try {
+    const j = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (j && Array.isArray(j.files) && j.files.length && typeof j.decl === 'string') state = j;
+  } catch (e) { /* ignore */ }
+  if (!state) state = fromSample(SAMPLES[2]);
+  pname.value = state.name || 'my-project';
+  costumeSel.value = state.costume === 'empty' ? 'empty' : 'circle';
+  turboBox.checked = !!state.turbo;
+  let persistTimer = 0;
+  function persistNow() {
+    clearTimeout(persistTimer); persistTimer = 0;
+    state.name = pname.value;
+    state.costume = costumeSel.value;
+    state.turbo = turboBox.checked;
+    try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+  function persist() { clearTimeout(persistTimer); persistTimer = setTimeout(persistNow, 800); }
+  window.addEventListener('pagehide', persistNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
+  const fileByKey = (k) => state.files.find((f) => f.name === k);
+  const labelOf = (k) => (k === DECL ? '宣言' : k);
+  const keyOfErrFile = (f) => (f === DECL_FILE ? DECL : f);
+  function getText(k) { return k === DECL ? state.decl : (fileByKey(k) || { code: '' }).code; }
+  function setText(k, v) { if (k === DECL) state.decl = v; else { const f = fileByKey(k); if (f) f.code = v; } }
+  if (state.active !== DECL && !fileByKey(state.active)) state.active = DECL;
+
+  /* ---------- gutter + editor ---------- */
+  let errKey = null, errLine = 0;
+  let gutterLines = -1;
+  const errBar = document.createElement('div');
+  errBar.className = 'errbar';
+  const gutterText = document.createTextNode('');
+  gutter.replaceChildren(gutterText, errBar);
+  function renderGutter() {
+    let n = 1;
+    const v = code.value;
+    for (let i = v.indexOf('\n'); i !== -1; i = v.indexOf('\n', i + 1)) n++;
+    if (n !== gutterLines) {
+      gutterLines = n;
+      const a = new Array(n);
+      for (let i = 0; i < n; i++) a[i] = i + 1;
+      gutterText.nodeValue = a.join('\n');
+    }
+    const mark = errKey === state.active ? errLine : 0;
+    errBar.hidden = !mark;
+    if (mark) errBar.style.top = (12 + (mark - 1) * 20) + 'px';
+    gutter.scrollTop = code.scrollTop;
+  }
+  code.addEventListener('scroll', () => { gutter.scrollTop = code.scrollTop; });
+  function insertText(t) {
+    if (!document.execCommand || !document.execCommand('insertText', false, t)) {
+      code.setRangeText(t, code.selectionStart, code.selectionEnd, 'end');
+      code.dispatchEvent(new Event('input'));
+    }
+  }
+  code.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); insertText('    '); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      const before = code.value.slice(0, code.selectionStart);
+      const line = before.slice(before.lastIndexOf('\n') + 1);
+      let ind = /^[ \t]*/.exec(line)[0];
+      if (/:\s*(#.*)?$/.test(line)) ind += '    ';
+      e.preventDefault();
+      insertText('\n' + ind);
+    }
+  });
+
+  /* ---------- tabs ---------- */
+  const scrollMemo = {};
+  function switchTab(k) {
+    setText(state.active, code.value);
+    scrollMemo[state.active] = code.scrollTop;
+    state.active = k;
+    code.value = getText(k);
+    renderTabs();
+    renderGutter();
+    code.scrollTop = scrollMemo[k] || 0;
+    gutter.scrollTop = code.scrollTop;
+    persist();
+  }
+  function tabButton(k, label, extra) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab' + (errKey === k ? ' has-err' : '');
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(state.active === k));
+    b.textContent = label;
+    if (extra) { const s = document.createElement('span'); s.className = 'k'; s.textContent = extra; b.appendChild(s); }
+    b.addEventListener('click', () => switchTab(k));
+    return b;
+  }
+  function renderTabs() {
+    const frag = document.createDocumentFragment();
+    frag.appendChild(tabButton(DECL, '宣言'));
+    state.files.forEach((f) => frag.appendChild(tabButton(f.name, f.name, f.isStage ? '背景' : '')));
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'tab add'; add.textContent = '+ スプライト';
+    add.addEventListener('click', addSprite);
+    frag.appendChild(add);
+    tabsEl.replaceChildren(frag);
+    renderInfo();
+  }
+  function renderInfo() {
+    const k = state.active;
+    tabInfo.replaceChildren();
+    const add = (...nodes) => tabInfo.append(...nodes);
+    const txt = (html) => { const s = document.createElement('span'); s.innerHTML = html; return s; };
+    if (k === DECL) {
+      add(txt('共通の変数は <code>score = 0</code>、そのスプライト専用は <code>hp of "Player" = 3</code>、リストは <code>log = []</code> と書きます。'));
+      return;
+    }
+    const f = fileByKey(k);
+    if (f.isStage) { add(txt('背景のスクリプトを書くタブです。変数やリストは<b>宣言</b>タブに書きます。')); return; }
+    const lab = document.createElement('label'); lab.className = 'field'; lab.htmlFor = 'spname'; lab.textContent = 'スプライト名';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.id = 'spname'; inp.value = f.name; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.addEventListener('change', () => {
+      const nn = inp.value.trim();
+      if (!nn || nn === 'Stage' || state.files.some((x) => x !== f && x.name === nn)) { inp.value = f.name; flash('その名前は使えません(空・Stage・重複)'); return; }
+      setText(state.active, code.value);
+      state.active = f.name = nn;
+      renderTabs(); persist(); schedule();
+    });
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'ghost'; del.textContent = 'このスプライトを削除';
+    let armed = 0;
+    del.addEventListener('click', () => {
+      if (!armed) { armed = setTimeout(() => { armed = 0; del.textContent = 'このスプライトを削除'; }, 3000); del.textContent = 'もう一度押すと削除'; return; }
+      clearTimeout(armed);
+      state.files = state.files.filter((x) => x !== f);
+      state.active = DECL;
+      code.value = state.decl;
+      renderTabs(); renderGutter(); persist(); schedule();
+    });
+    const sp = document.createElement('span'); sp.className = 'sp';
+    add(lab, inp, sp, del);
+    const hint = document.createElement('span');
+    hint.textContent = 'コード中の of "名前" は自動では変わりません。';
+    hint.style.flexBasis = '100%';
+    add(hint);
+  }
+  function flash(msg) { dlNote.hidden = false; dlNote.textContent = msg; setTimeout(() => { if (dlNote.textContent === msg) dlNote.hidden = true; }, 3500); }
+  function addSprite() {
+    setText(state.active, code.value);
+    let i = 1;
+    while (state.files.some((f) => f.name === 'Sprite' + i)) i++;
+    const name = 'Sprite' + i;
+    state.files.push({ name, isStage: false, code: '@flag\ndef main():\n    go_to(0, 0)\n    say("こんにちは!", 2)\n' });
+    switchTab(name);
+    schedule();
+  }
+
+  /* ---------- samples ---------- */
+  $('loadSample').addEventListener('click', () => {
+    const nm = pname.value;
+    state = fromSample(SAMPLES[Number(sampleSel.value)], nm);
+    costumeSel.value = 'circle';
+    errKey = null; errLine = 0;
+    code.value = getText(state.active);
+    code.scrollTop = 0;
+    renderTabs(); renderGutter(); persist(); compileNow();
+  });
+
+  /* ---------- compile + zip ---------- */
+  let result = null, token = 0, timer = 0, rt = null;
+  function setStatus(kind, head, msg) {
+    status.className = 'card status ' + kind;
+    stHead.textContent = head;
+    stMsg.textContent = msg || '';
+  }
+  function renderCounts(s) {
+    const items = [['スプライト', s.sprites], ['スクリプト', s.scripts], ['ブロック', s.blocks], ['変数', s.variables], ['リスト', s.lists]];
+    counts.replaceChildren(...items.map(([k, v]) => {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = v;
+      li.append(b, k); return li;
+    }));
+    counts.hidden = false;
+  }
+  async function buildZip(r, onProgress) {
+    const zip = new JSZip();
+    zip.file('project.json', r.json);
+    r.assets.forEach((a) => zip.file(a.name, a.data));
+    return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 }, mimeType: 'application/zip' },
+      onProgress ? (m) => onProgress(Math.round(m.percent)) : undefined);
+  }
+  function currentInput() {
+    setText(state.active, code.value);
+    return { costume: costumeSel.value, decl: state.decl, targets: state.files.map((f) => ({ name: f.name, isStage: f.isStage, code: f.code })) };
+  }
+  function compileNow() {
+    const my = ++token;
+    try {
+      const r = compileProject(currentInput());
+      if (!r.stats.scripts) throw Object.assign(new PyErr('スクリプトがありません。スプライトのタブに @flag の付いた def を書いてみてください', 0), { file: null });
+      result = r; errKey = null; errLine = 0; jump.hidden = true;
+      setStatus('ok', '変換できました', '');
+      renderCounts(r.stats);
+      if (rt) rt.destroy();
+      rt = new StageRuntime(r.project, r.preview, canvas, { onAsk, onError });
+      rt.turbo = turboBox.checked;
+    } catch (e) {
+      result = null;
+      counts.hidden = true;
+      if (e instanceof PyErr) {
+        errKey = e.file ? keyOfErrFile(e.file) : null;
+        errLine = e.line || 0;
+        const where = errKey ? `${labelOf(errKey)} タブ` + (errLine ? ` の ${errLine} 行目` : '') : '';
+        setStatus('err', where ? where + 'でエラー' : 'エラー', e.message);
+        jump.hidden = !(errKey && errLine);
+      } else { setStatus('err', '変換中に問題が起きました', String((e && e.message) || e)); jump.hidden = true; }
+    }
+    renderTabs(); renderGutter();
+    updateButton();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    let total = state.decl.length;
+    for (const f of state.files) total += f.code.length;
+    timer = setTimeout(compileNow, Math.min(2000, 300 + total / 150));
+  }
+  code.addEventListener('input', () => { setText(state.active, code.value); persist(); renderGutter(); schedule(); });
+  pname.addEventListener('input', persist);
+  costumeSel.addEventListener('change', () => { persist(); compileNow(); });
+  jump.addEventListener('click', () => {
+    if (!errKey) return;
+    if (state.active !== errKey) switchTab(errKey);
+    const lines = code.value.split('\n');
+    let pos = 0;
+    for (let i = 0; i < errLine - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    code.focus();
+    code.setSelectionRange(pos, pos + (lines[errLine - 1] || '').length);
+    code.scrollTop = Math.max(0, (errLine - 4) * 20);
+    gutter.scrollTop = code.scrollTop;
+  });
+
+  /* ---------- stage preview ---------- */
+  function onAsk(q) {
+    if (q === null) { askRow.hidden = true; return; }
+    askQ.textContent = q || '答えを入力してください';
+    askIn.value = '';
+    askRow.hidden = false;
+    setTimeout(() => askIn.focus(), 0);
+  }
+  function onError(msg) { runState.textContent = '実行エラー: ' + msg; }
+  askRow.addEventListener('submit', (e) => { e.preventDefault(); if (rt) rt.submitAnswer(askIn.value); askRow.hidden = true; canvas.focus(); });
+  runBtn.addEventListener('click', () => { if (!rt) return; runState.textContent = ''; rt.run(); canvas.focus(); });
+  stopBtn.addEventListener('click', () => { if (rt) rt.stop(); });
+  turboBox.addEventListener('change', () => { if (rt) rt.turbo = turboBox.checked; persist(); });
+
+  function stagePoint(e) {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * 480 - 240, 180 - ((e.clientY - r.top) / r.height) * 360];
+  }
+  canvas.addEventListener('pointermove', (e) => { if (rt) { const [x, y] = stagePoint(e); rt.pointer(x, y); } });
+  canvas.addEventListener('pointerdown', (e) => { if (rt) { const [x, y] = stagePoint(e); rt.pointer(x, y, true); } canvas.focus(); });
+  window.addEventListener('pointerup', () => { if (rt) rt.mouse.down = false; });
+  canvas.addEventListener('click', (e) => { if (rt) { const [x, y] = stagePoint(e); rt.pointer(x, y); rt.click(); } });
+  const KEYS = { ' ': 'space', ArrowUp: 'up arrow', ArrowDown: 'down arrow', ArrowLeft: 'left arrow', ArrowRight: 'right arrow', Enter: 'enter' };
+  const keyOf = (e) => KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : null);
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  window.addEventListener('keydown', (e) => {
+    if (!rt || !rt.running || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = keyOf(e);
+    if (!k) return;
+    if (KEYS[e.key] && e.key !== 'Enter') e.preventDefault();
+    rt.keyDown(k);
+  });
+  window.addEventListener('keyup', (e) => { if (rt && !typing(e)) { const k = keyOf(e); if (k) rt.keyUp(k); } });
+
+  setInterval(() => {
+    if (document.hidden) return;
+    runBtn.disabled = !rt;
+    stopBtn.disabled = !rt || !rt.running;
+    runBtn.textContent = rt && rt.running ? '↻ 最初からやり直す' : '▶ 実行';
+    if (!rt) { watch.hidden = true; return; }
+    if (rt.running && !runState.textContent.startsWith('実行エラー')) runState.textContent = '実行中';
+    else if (!rt.running && !runState.textContent.startsWith('実行エラー')) runState.textContent = '停止中';
+    const snap = rt.snapshot().slice(0, 24);
+    watch.hidden = !snap.length;
+    if (watch.children.length !== snap.length) watch.replaceChildren(...snap.map(() => document.createElement('li')));
+    snap.forEach((v, i) => {
+      const li = watch.children[i];
+      const label = (v.scope ? v.scope + ' / ' : '') + v.name + ' ';
+      if (li.firstChild && li.firstChild.nodeValue === label && li.lastChild.textContent === v.value) return;
+      li.textContent = label;
+      const b = document.createElement('b'); b.textContent = v.value; li.appendChild(b);
+    });
+  }, 400);
+
+  /* ---------- download ---------- */
+  let dlApi, dlResolved = false, building = false;
+  const hasClaude = !!(window.claude && window.claude.use);
+  function updateButton() {
+    dl.disabled = !result || building || (hasClaude && dlResolved && !dlApi);
+    if (hasClaude && dlResolved && !dlApi) {
+      dlNote.hidden = false;
+      dlNote.textContent = 'この表示ではダウンロードを使えません。ログインした状態で、claude.ai 上のこのページを開いてください。';
+    }
+  }
+  if (hasClaude) {
+    window.claude.use('downloads').then((d) => { dlApi = d; dlResolved = true; updateButton(); },
+      () => { dlApi = null; dlResolved = true; updateButton(); });
+  } else { dlResolved = true; }
+  function safeName() {
+    const n = pname.value.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().replace(/^\.+/, '');
+    return n || 'project';
+  }
+  async function download() {
+    if (!result) return;
+    if (building) return;
+    let blob = result.blob;
+    if (!blob) {
+      building = true;
+      const label = dl.textContent;
+      dl.disabled = true; dl.textContent = '作成中…';
+      await new Promise((r) => setTimeout(r, 20));
+      try { blob = await buildZip(result, (p) => { dl.textContent = '作成中 ' + p + '%'; }); result.blob = blob; }
+      catch (e) { dlNote.hidden = false; dlNote.textContent = 'ファイルを作れませんでした: ' + ((e && e.message) || e); }
+      building = false; dl.textContent = label; updateButton();
+      if (!blob) return;
+    }
+    const filename = safeName() + '.sb3.zip';
+    dlNote.hidden = true;
+    if (dlApi) {
+      try { await dlApi.save({ filename, data: blob }); }
+      catch (e) {
+        if (e && e.code === 'declined') return;
+        dlNote.hidden = false;
+        dlNote.textContent = e && e.code === 'host_unavailable'
+          ? 'このアプリでは保存できません。ブラウザやパソコンで開いてください。'
+          : '保存できませんでした(' + ((e && (e.code || e.message)) || 'unknown') + ')。もう一度お試しください。';
+      }
+    } else if (!hasClaude) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+  }
+  dl.addEventListener('click', download);
+
+  /* ---------- import sb3 ---------- */
+  let backup = null;
+  async function readProject(file) {
+    if (/\.json$/i.test(file.name)) return JSON.parse(await file.text());
+    const zip = await JSZip.loadAsync(file);
+    const entry = zip.file('project.json');
+    if (!entry) throw new Error('project.json が見つかりません。sb3(Scratch 3)のファイルを選んでください');
+    return JSON.parse(await entry.async('string'));
+  }
+  function showImport(lines, items) {
+    importNote.replaceChildren();
+    importNote.className = 'note importnote';
+    lines.forEach((t) => { const p = document.createElement('div'); p.textContent = t; importNote.appendChild(p); });
+    if (items && items.length) {
+      const ul = document.createElement('ul');
+      items.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      importNote.appendChild(ul);
+    }
+    importNote.hidden = false;
+  }
+  sb3in.addEventListener('change', async () => {
+    const file = sb3in.files && sb3in.files[0];
+    if (!file) return;
+    try {
+      setStatus('ok', '読み込み中…', file.name);
+      await new Promise((r) => setTimeout(r, 30));
+      const proj = await readProject(file);
+      if (!proj || !Array.isArray(proj.targets)) throw new Error('Scratch 3 のプロジェクトではないようです');
+      const d = decompileProject(proj);
+      setText(state.active, code.value);
+      backup = JSON.parse(JSON.stringify(state));
+      state = {
+        name: file.name.replace(/\.(sb3|zip|json)$/i, '').replace(/\.sb3$/i, '') || 'imported',
+        costume: 'empty', decl: d.decl, files: d.files, active: d.files.find((f) => !f.isStage && f.code.trim()) ? d.files.find((f) => !f.isStage && f.code.trim()).name : DECL,
+      };
+      pname.value = state.name; costumeSel.value = 'empty';
+      errKey = null; errLine = 0;
+      code.value = getText(state.active); code.scrollTop = 0;
+      renderTabs(); renderGutter(); persist(); compileNow();
+      undoBtn.hidden = false;
+      const lines = [`読み込みました(スプライト ${d.files.length - 1} 個)。`,
+        'スプライトの初期位置・大きさ・向き、コスチュームの絵、音は引き継ぎません(コスチュームは空になります)。変数名の記号は _ に置き換わります。'];
+      if (d.bigNotes && d.bigNotes.length) lines.push('とても大きい初期値は省略しました(宣言タブにコメントで残してあります): ' + d.bigNotes.slice(0, 6).join(' / ') + (d.bigNotes.length > 6 ? ` ほか${d.bigNotes.length - 6}件` : '') + '。プロジェクトの中で実行時に作り直す作りなら、そのまま動きます。');
+      showImport(lines, d.notes.length ? ['未対応のブロックは「# 未対応: …」のコメントになっています:'].concat(d.notes.map(([op, n]) => `${op} × ${n}`)) : ['未対応のブロックはありませんでした。']);
+    } catch (e) {
+      showImport(['読み込めませんでした: ' + ((e && e.message) || e)]);
+    }
+    sb3in.value = '';
+  });
+  undoBtn.addEventListener('click', () => {
+    if (!backup) return;
+    state = backup; backup = null; undoBtn.hidden = true; importNote.hidden = true;
+    pname.value = state.name || 'my-project'; costumeSel.value = state.costume === 'empty' ? 'empty' : 'circle';
+    errKey = null; errLine = 0;
+    code.value = getText(state.active); code.scrollTop = 0;
+    renderTabs(); renderGutter(); persist(); compileNow();
+  });
+
+  /* ---------- boot ---------- */
+  code.value = getText(state.active);
+  renderTabs();
+  renderGutter();
+  compileNow();
+})();
+
+</script>
+
+</body></html>
